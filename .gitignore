@@ -1,0 +1,10 @@
+bin/
+obj/
+
+# Local
+*.user
+.vs/
+*.log
+/publish/
+/portable/
+tools/__pycache__/

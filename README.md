@@ -1,0 +1,141 @@
+<div align="center">
+
+<img src="Assets/Icons/app.png" alt="Dockhaven" width="96" />
+
+# Dockhaven
+
+**A frosted-glass dock, widget bar and Start launcher for Windows 11.**
+
+[![Build](https://github.com/tigrisloop/dockhaven/actions/workflows/build.yml/badge.svg)](https://github.com/tigrisloop/dockhaven/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/tigrisloop/dockhaven?sort=semver)](https://github.com/tigrisloop/dockhaven/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4)
+
+[Download](https://github.com/tigrisloop/dockhaven/releases/latest) · [Features](#features) · [Install](#install) · [Build](#build-from-source) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+<img src="docs/images/dock.png" alt="The Dockhaven dock with apps and widgets" width="760" />
+
+</div>
+
+## Why Dockhaven
+
+Dockhaven replaces the Windows taskbar with a polished, macOS-style dock and puts the everyday widgets you need (music, weather, clock, battery, clipboard, notes, prayer times) inside it. It is a single self-contained app: no .NET install, no account, no telemetry.
+
+## Features
+
+### Dock
+- Dock on any screen edge, with icon magnification, running-app indicators, window previews, a Genie minimize effect, drag-and-drop pinning and smart auto-hide.
+- Can replace the Windows taskbar, keeps maximized windows above it, and scales the whole dock to fit the screen.
+- A movable **Running apps** section keeps your pinned icons where you put them.
+- Frosted-glass look over a still or **live (video) wallpaper**, light and dark themes, and a realistic effects layer (rain, snow, stars, fireflies, fireworks, confetti).
+
+### Widgets
+Media player with synced lyrics, weather, clock and world clocks, battery, CPU / RAM / VRAM, volume and per-app volume, quick controls, calendar, to-do, notes, clipboard history with OCR, timers, USB eject, file shelf, virtual desktops, notification centre and more. Widgets live in the dock or a top bar.
+
+### 3D Alt+Tab switcher
+Replace Alt+Tab with a 3D window switcher in **Flip 3D**, **Cover Flow** or **Carousel** style. A quick tap jumps to the previous window; arrows, Tab, mouse wheel and clicks move and pick; Esc cancels.
+
+<p align="center">
+  <img src="docs/images/switcher-flip.png" alt="Flip 3D" width="31%" />
+  <img src="docs/images/switcher-coverflow.png" alt="Cover Flow" width="31%" />
+  <img src="docs/images/switcher-carousel.png" alt="Carousel" width="31%" />
+</p>
+
+### Top island
+An optional pill at the top of the screen with the clock, the song playing, notifications and battery. Point at it to open the player controls and the volume.
+
+<p align="center">
+  <img src="docs/images/island.png" alt="Top island" height="60" />
+  <img src="docs/images/island-open.png" alt="Top island open" height="160" />
+</p>
+
+### Prayer times
+Shia (Ja'fari / Leva Institute Qum, University of Tehran) and Sunni (Muslim World League, Umm al-Qura, Egyptian, ISNA, Karachi, with the Hanafi Asr option) methods, Hijri date, Qibla direction, reminders and an azan at Dhuhr and Maghrib.
+
+### Everything else
+- 13 languages: English, Arabic (RTL), Turkish, Spanish, French, German, Portuguese, Russian, Persian, Urdu, Hindi, Indonesian and Chinese. Languages other than English, Arabic and Turkish are machine translated; [corrections are welcome](CONTRIBUTING.md).
+- The dock owns the volume keys, with its own volume card instead of the Windows pop-up.
+- Weather from [Open-Meteo](https://open-meteo.com) with [MET Norway](https://api.met.no) as an automatic backup. No API key.
+- Phone link: send files over your Wi-Fi with a QR code.
+- Settings backup and restore, battery saver mode, and a **Recovery** tool that puts the Windows taskbar back if anything goes wrong.
+- In-app update check ([see Updates](#updates)).
+
+## Install
+
+Every release ships two editions with the same features:
+
+| Edition | File | For |
+| --- | --- | --- |
+| **Installer** | `Dockhaven-Setup-<version>.exe` | Everyone. Installs for your user account (no administrator needed), adds Start menu shortcuts and an uninstaller, can start with Windows. |
+| **Portable** | `Dockhaven.exe` + `Dockhaven Recovery.exe` | Run from any folder. Keep both files together. |
+
+Download them from the [Releases page](https://github.com/tigrisloop/dockhaven/releases/latest). Both are self-contained, so there is nothing else to install.
+
+**Requirements:** Windows 11, 64-bit.
+
+> **SmartScreen:** the builds are not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info → Run anyway**. You can verify a download against the SHA-256 checksums that GitHub shows for each release asset, or build from source.
+
+On a fresh profile the installer offers to replace the Windows taskbar. You can change it any time under **Settings → App options → Replace the Windows taskbar**. To restore the Windows taskbar manually, run **Dockhaven Recovery**.
+
+### Updates
+
+Dockhaven checks GitHub for a newer release after it starts (and from **Settings → About Dockhaven → Check for updates**). Installed copies ask before downloading, verify the file's SHA-256, then close and run the new installer. Portable copies open the new download. Nothing is installed without your approval.
+
+## Build from source
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows.
+
+```powershell
+dotnet build -c Release
+dotnet publish -c Release -p:PublishProfile=WindowsPortable    # self-contained single file
+dotnet publish -c Release -p:PublishProfile=WindowsLightweight # needs the .NET 10 Desktop Runtime
+```
+
+Build the installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+
+```powershell
+ISCC.exe /DAppVersion=1.0.0 "/DSourceDir=<publish folder>" "/DOutDir=<output folder>" installer\Dockhaven.iss
+```
+
+### Tests
+
+The app has a built-in end-to-end check that opens real windows (leave the mouse alone while it runs):
+
+```powershell
+Start-Process .\Dockhaven.exe -ArgumentList '--check "C:\Temp\dockhaven-check.txt"' -Wait
+```
+
+The report ends with `PASS all checks` when everything works. Some checks need an internet connection.
+
+### Releasing
+
+Set the version in `Dockhaven.csproj`, commit, then tag and push:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The [release workflow](.github/workflows/release.yml) builds the installer and portable executables, runs the updater checks, embeds the repository address and publishes the assets.
+
+## Privacy and security
+
+- Settings live in `%LOCALAPPDATA%\Dockhaven`. There is **no telemetry** and no account.
+- The optional **AI limits** widget is off until you allow it in Settings. When on, it only *reads* Claude Code's and OpenCode's local sign-in files and sends that key to its own provider. It never writes to those files.
+- Shared backups are treated as untrusted: restoring one drops scripts, network programs and command lines from shortcuts, and a backup you export leaves out your note text and calendar link.
+- Phone link only accepts connections from your local network, and files sent from a phone that look like programs get `.txt` added.
+- Network requests: Open-Meteo, MET Norway and Aladhan (weather and prayer times for the city you choose), place-name lookup, and GitHub (update checks).
+- Found a vulnerability? Please read [SECURITY.md](SECURITY.md) and report it privately.
+
+## The Shia azan
+
+Dockhaven ships a CC0 (public domain) azan recording. If you have a Shia azan recording you have the right to use, copy it to `%LOCALAPPDATA%\Dockhaven\azan-shia.mp3` and Dockhaven plays it for the Shia methods.
+
+## Contributing
+
+Bug reports, ideas, translations and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Created by **Abbas Abdulkareem - IT Engineer and Vibe Coder**. Third-party material is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
