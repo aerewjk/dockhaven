@@ -68,7 +68,7 @@ Every release ships two editions with the same features:
 | Edition | File | For |
 | --- | --- | --- |
 | **Installer** | `Dockhaven-Setup-<version>.exe` | Everyone. Installs for your user account (no administrator needed), adds Start menu shortcuts and an uninstaller, can start with Windows. |
-| **Portable** | `Dockhaven.exe` + `Dockhaven Recovery.exe` | Run from any folder. Keep both files together. |
+| **Portable** | `Dockhaven.exe` + `Dockhaven.Recovery.exe` | Run from any folder. Keep both files together and rename the second to `Dockhaven Recovery.exe` (GitHub replaces spaces with dots in file names). |
 
 Download them from the [Releases page](https://github.com/tigrisloop/dockhaven/releases/latest). Both are self-contained, so there is nothing else to install.
 
