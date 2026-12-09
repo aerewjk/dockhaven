@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -16,10 +18,20 @@ namespace Dockhaven;
 /// </summary>
 internal sealed class AltTabSwitcher : IDisposable
 {
-    internal sealed record Entry(nint Handle, string Title, string Process, int Width, int Height, bool Minimized)
+    internal sealed record Entry(nint Handle, string Title, string Process, int Width, int Height, bool Minimized, string? Path = null)
     {
         public volatile BitmapSource? Picture;
     }
+
+    /// <summary>What the Alt+Tab rules need to know about one top-level window.</summary>
+    internal readonly record struct WindowFacts(nint Handle, bool Visible, int ExStyle, bool Cloaked, bool Dockhaven,
+        string Class, string Title, int Width, int Height, bool Minimized, nint RootOwner);
+
+    /// <summary>The last picture of each window, shown first next time and while it is minimized (PrintWindow cannot draw it then).</summary>
+    // shortcut: snapshots are kept at SnapshotSize to bound memory, so a minimized window's card is softer than a live one.
+    private static readonly ConcurrentDictionary<nint, BitmapSource> Snapshots = new();
+    private const int SnapshotSize = 1280;
+    private volatile int _textureSize = 1920;
 
     /// <summary>Test switch: list only this program's own windows, so a screenshot never shows other programs.</summary>
     internal static bool TestOnlyOwn;
@@ -163,6 +175,8 @@ internal sealed class AltTabSwitcher : IDisposable
         {
             _items = Enumerate();
             if (_items.Count < 2) { FallBack(gesture, by); return; }
+            foreach (var handle in Snapshots.Keys) if (!N.IsWindow(handle)) Snapshots.TryRemove(handle, out _);
+            _textureSize = TextureSize();
             _activeGesture = gesture;
             _selected = by;
             var session = ++_session;
@@ -208,21 +222,22 @@ internal sealed class AltTabSwitcher : IDisposable
         {
             var session = _session;
             var items = _items;
-            await Task.Run(() =>
-            {
-                foreach (var item in items)
+            var size = _textureSize;
+            // Front cards first, a few at a time, so one slow window does not hold up the rest.
+            await Task.Run(() => Parallel.ForEach(Partitioner.Create(items, EnumerablePartitionerOptions.NoBuffering),
+                new ParallelOptions { MaxDegreeOfParallelism = 4 }, (item, loop) =>
                 {
-                    if (session != _session) break;
-                    if (!item.Minimized) item.Picture = Capture(item);
-                }
-            });
+                    if (session != _session) { loop.Stop(); return; }
+                    if (item.Minimized || N.IsHungAppWindow(item.Handle)) return;
+                    if (Capture(item.Handle, size) is { } picture) item.Picture = picture;
+                }));
             if (_session == session) return;
         }
     }
 
     private async Task ShowWhenReady(int session, Gesture gesture)
     {
-        await Task.Delay(170); // a quick tap never shows the stack
+        await Task.Delay(120); // a quick tap never shows the stack
         if (session != _session || gesture.AltReleased) return;
         try
         {
@@ -248,7 +263,9 @@ internal sealed class AltTabSwitcher : IDisposable
         var count = _items.Count;
         var target = _items[((_selected % count) + count) % count];
         End();
-        if (!NativeWindowTracker.Activate(target.Handle)) FallBack(gesture, _selected);
+        // Like Windows, a window with an open dialog hands the focus to that dialog.
+        var popup = N.GetLastActivePopup(target.Handle);
+        if (!NativeWindowTracker.Activate(popup != 0 && N.IsWindowVisible(popup) ? popup : target.Handle)) FallBack(gesture, _selected);
     }
 
     private void End()
@@ -266,64 +283,189 @@ internal sealed class AltTabSwitcher : IDisposable
 
     private static readonly HashSet<string> Skipped = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"];
 
+    /// <summary>
+    /// Windows' own Alt+Tab rules: visible, not cloaked (suspended or on another virtual desktop), not a tool or
+    /// no-activate window unless it asks for a taskbar button (WS_EX_APPWINDOW), and one window per owner group: the
+    /// first visible window on the root owner's last-active-popup chain. Minimized and elevated windows count.
+    /// </summary>
+    internal static bool Shows(WindowFacts window, Func<nint, nint> lastActivePopup, Func<nint, bool> visible)
+    {
+        // Empty titles are kept out on purpose: they are almost always helper windows with nothing to show.
+        if (!window.Visible || window.Cloaked || window.Dockhaven || window.Title.Length == 0 || Skipped.Contains(window.Class)) return false;
+        if (!window.Minimized && (window.Width <= 0 || window.Height <= 0)) return false;
+        if ((window.ExStyle & 0x40000) != 0) return true; // WS_EX_APPWINDOW
+        if ((window.ExStyle & 0x80) != 0 || (window.ExStyle & 0x08000000) != 0) return false; // tool or no-activate
+        var walk = window.RootOwner == 0 ? window.Handle : window.RootOwner;
+        for (var i = 0; i < 32 && !visible(walk); i++)
+        {
+            var next = lastActivePopup(walk);
+            if (next == walk || next == 0) break;
+            walk = next;
+        }
+        return walk == window.Handle;
+    }
+
+    /// <summary>The windows Alt+Tab lists in Z-order (most recently used first), with the foreground one in front.</summary>
+    // shortcut: Z-order stands in for Windows' private MRU list; an always-on-top window can rank above older windows.
+    internal static List<WindowFacts> Order(IEnumerable<WindowFacts> zOrder, nint foreground, nint foregroundRoot,
+        Func<nint, nint> lastActivePopup, Func<nint, bool> visible)
+    {
+        var list = zOrder.Where(window => Shows(window, lastActivePopup, visible)).ToList();
+        var front = list.FindIndex(window => window.Handle == foreground);
+        if (front < 0) front = list.FindIndex(window => window.Handle == foregroundRoot);
+        if (front > 0) { var window = list[front]; list.RemoveAt(front); list.Insert(0, window); }
+        return list;
+    }
+
     internal static List<Entry> Enumerate()
     {
         var own = Environment.ProcessId;
-        var list = new List<Entry>();
+        var facts = new List<WindowFacts>();
         var title = new StringBuilder(256);
         var cls = new StringBuilder(128);
         N.EnumWindows((h, _) =>
         {
-            if (!N.IsWindowVisible(h) || N.GetWindow(h, 4) != 0) return true; // hidden or owned (dialogs belong to their parent)
-            var ex = N.GetWindowLong(h, -20);
-            if ((ex & 0x80) != 0 && (ex & 0x40000) == 0) return true; // tool windows
-            if (N.DwmGetWindowAttribute(h, 14, out var cloaked, 4) == 0 && cloaked != 0) return true;
+            if (!N.IsWindowVisible(h)) return true;
             N.GetWindowThreadProcessId(h, out var pid);
-            if (TestOnlyOwn ? pid != own : pid == own) return true;
             title.Clear(); cls.Clear();
             N.GetWindowText(h, title, 256);
-            if (TestOnlyOwn && !title.ToString().StartsWith("Test window")) return true;
             N.GetClassName(h, cls, 128);
-            if (title.Length == 0 || Skipped.Contains(cls.ToString())) return true;
-            N.GetWindowRect(h, out var r);
+            // A Store app's frame can leave its title to the app's own window.
+            if (title.Length == 0 && cls.ToString() == "ApplicationFrameWindow" && N.FindWindowEx(h, 0, "Windows.UI.Core.CoreWindow", null) is var core and not 0)
+                N.GetWindowText(core, title, 256);
+            var text = title.ToString();
             var minimized = N.IsIconic(h);
-            if (!minimized && (r.Right - r.Left < 80 || r.Bottom - r.Top < 60)) return true;
-            string name;
-            try { using var process = System.Diagnostics.Process.GetProcessById((int)pid); name = process.ProcessName; }
-            catch (ArgumentException) { name = ""; }
-            list.Add(new Entry(h, title.ToString(), name, Math.Max(1, r.Right - r.Left), Math.Max(1, r.Bottom - r.Top), minimized));
+            var (width, height) = Size(h, minimized);
+            facts.Add(new WindowFacts(h, true, N.GetWindowLong(h, -20), N.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0,
+                TestOnlyOwn ? pid != own || !text.StartsWith("Test window") : pid == own,
+                cls.ToString(), text, width, height, minimized, N.GetAncestor(h, 3 /* GA_ROOTOWNER */)));
             return true;
         }, 0);
-        return list;
+        var foreground = N.GetForegroundWindow();
+        var paths = new Dictionary<uint, string?>();
+        return [.. Order(facts, foreground, N.GetAncestor(foreground, 3), N.GetLastActivePopup, N.IsWindowVisible).Select(window =>
+        {
+            string? path;
+            if (window.Class == "ApplicationFrameWindow")
+            {
+                path = NativeWindowTracker.ResolveFrameHost(window.Handle, out _);
+                if (path.Length == 0) path = NativeWindowTracker.ExecutablePathOf(window.Handle); // detached (minimized) Store app
+            }
+            else
+            {
+                N.GetWindowThreadProcessId(window.Handle, out var pid);
+                if (!paths.TryGetValue(pid, out path)) paths[pid] = path = NativeWindowTracker.ExecutablePathOf(window.Handle);
+            }
+            var (width, height) = (window.Width, window.Height);
+            Snapshots.TryGetValue(window.Handle, out var snapshot);
+            if (window.Minimized && snapshot is not null) (width, height) = (snapshot.PixelWidth, snapshot.PixelHeight);
+            return new Entry(window.Handle, window.Title, path is null ? "" : System.IO.Path.GetFileNameWithoutExtension(path),
+                Math.Max(1, width), Math.Max(1, height), window.Minimized, path) { Picture = snapshot };
+        })];
     }
 
-    private static BitmapSource? Capture(Entry entry)
+    /// <summary>The visible frame size in physical pixels (the app is per-monitor DPI aware), or the restored size when minimized.</summary>
+    private static (int Width, int Height) Size(nint window, bool minimized)
+    {
+        N.Rect r;
+        if (minimized)
+        {
+            var placement = new N.Placement { Length = Marshal.SizeOf<N.Placement>() };
+            if (!N.GetWindowPlacement(window, ref placement)) return (0, 0);
+            r = placement.Normal;
+        }
+        else if (N.DwmGetWindowAttribute(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out r, Marshal.SizeOf<N.Rect>()) != 0)
+            N.GetWindowRect(window, out r);
+        return (r.Right - r.Left, r.Bottom - r.Top);
+    }
+
+    /// <summary>Texture size for the cards: the front card covers about 70% of the monitor under the mouse.</summary>
+    private static int TextureSize()
+    {
+        N.GetCursorPos(out var cursor);
+        var info = new N.MonitorInfo { Size = Marshal.SizeOf<N.MonitorInfo>() };
+        if (!N.GetMonitorInfo(N.MonitorFromPoint(cursor, 2), ref info)) return 1920;
+        var longest = Math.Max(info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top);
+        return Math.Clamp((int)(longest * 0.75), 640, 4096);
+    }
+
+    /// <summary>
+    /// Copies a window at its real pixel size. PW_RENDERFULLCONTENT draws Chromium, Electron, UWP and other
+    /// DirectComposition windows; when that gives nothing the classic copy is tried. Null when both are blank.
+    /// </summary>
+    private static BitmapSource? Capture(nint handle, int size)
     {
         try
         {
-            using var bitmap = new System.Drawing.Bitmap(entry.Width, entry.Height, PixelFormat.Format32bppRgb);
-            using (var g = System.Drawing.Graphics.FromImage(bitmap))
+            if (!N.GetWindowRect(handle, out var r) || r.Right <= r.Left || r.Bottom <= r.Top) return null;
+            var whole = new System.Drawing.Rectangle(0, 0, r.Right - r.Left, r.Bottom - r.Top);
+            var frame = whole; // without the invisible resize borders
+            if (N.DwmGetWindowAttribute(handle, 9, out N.Rect f, Marshal.SizeOf<N.Rect>()) == 0)
+                frame.Intersect(new System.Drawing.Rectangle(f.Left - r.Left, f.Top - r.Top, f.Right - f.Left, f.Bottom - f.Top));
+            if (frame.Width <= 0 || frame.Height <= 0) frame = whole;
+            using var bitmap = new System.Drawing.Bitmap(whole.Width, whole.Height, PixelFormat.Format32bppRgb);
+            if (!Print(bitmap, handle, 2 /* PW_RENDERFULLCONTENT */, frame) && !Print(bitmap, handle, 0, frame)) return null;
+            using var sized = Resize(bitmap, frame, size);
+            var picture = ToSource(sized);
+            if (Math.Max(sized.Width, sized.Height) <= SnapshotSize) Snapshots[handle] = picture;
+            else
             {
-                var dc = g.GetHdc();
-                try { if (!N.PrintWindow(entry.Handle, dc, 2 /* PW_RENDERFULLCONTENT */)) return null; }
-                finally { g.ReleaseHdc(dc); }
+                using var small = Resize(sized, new System.Drawing.Rectangle(0, 0, sized.Width, sized.Height), SnapshotSize);
+                Snapshots[handle] = ToSource(small);
             }
-            var scale = 720d / Math.Max(bitmap.Width, bitmap.Height);
-            using var preview = scale < 1 ? new System.Drawing.Bitmap(bitmap,
-                Math.Max(1, (int)(bitmap.Width * scale)), Math.Max(1, (int)(bitmap.Height * scale))) : null;
-            var image = preview ?? bitmap;
-            var bits = image.LockBits(new System.Drawing.Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-            try
-            {
-                var source = BitmapSource.Create(bits.Width, bits.Height, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, bits.Scan0, bits.Stride * bits.Height, bits.Stride);
-                source.Freeze();
-                return source;
-            }
-            finally { image.UnlockBits(bits); }
+            return picture;
         }
         catch (Exception ex) when (ex is ArgumentException or ExternalException or InvalidOperationException) { return null; }
     }
 
+    private static bool Print(System.Drawing.Bitmap bitmap, nint handle, uint flags, System.Drawing.Rectangle frame)
+    {
+        using (var g = System.Drawing.Graphics.FromImage(bitmap))
+        {
+            g.Clear(System.Drawing.Color.Black);
+            var dc = g.GetHdc();
+            try { if (!N.PrintWindow(handle, dc, flags)) return false; }
+            finally { g.ReleaseHdc(dc); }
+        }
+        // Some windows report success but leave the copy black: look at a 16x16 grid of pixels.
+        var bits = bitmap.LockBits(frame, ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+        try
+        {
+            for (var y = 0; y < 16; y++)
+            for (var x = 0; x < 16; x++)
+                if ((Marshal.ReadInt32(bits.Scan0, (bits.Height - 1) * y / 15 * bits.Stride + (bits.Width - 1) * x / 15 * 4) & 0xF8F8F8) != 0)
+                    return true;
+            return false;
+        }
+        finally { bitmap.UnlockBits(bits); }
+    }
+
+    /// <summary>One high-quality resample to at most <paramref name="size"/> pixels on the long side; never enlarges.</summary>
+    private static System.Drawing.Bitmap Resize(System.Drawing.Bitmap source, System.Drawing.Rectangle from, int size)
+    {
+        var scale = Math.Min(1, (double)size / Math.Max(from.Width, from.Height));
+        var result = new System.Drawing.Bitmap(Math.Max(1, (int)Math.Round(from.Width * scale)), Math.Max(1, (int)Math.Round(from.Height * scale)), PixelFormat.Format32bppRgb);
+        using var g = System.Drawing.Graphics.FromImage(result);
+        g.InterpolationMode = scale < 1 ? InterpolationMode.HighQualityBicubic : InterpolationMode.NearestNeighbor;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.CompositingMode = CompositingMode.SourceCopy;
+        using var edges = new ImageAttributes();
+        edges.SetWrapMode(WrapMode.TileFlipXY); // no dark seam along the borders
+        g.DrawImage(source, new System.Drawing.Rectangle(0, 0, result.Width, result.Height), from.X, from.Y, from.Width, from.Height, System.Drawing.GraphicsUnit.Pixel, edges);
+        return result;
+    }
+
+    private static BitmapSource ToSource(System.Drawing.Bitmap image)
+    {
+        var bits = image.LockBits(new System.Drawing.Rectangle(0, 0, image.Width, image.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+        try
+        {
+            var source = BitmapSource.Create(bits.Width, bits.Height, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, bits.Scan0, bits.Stride * bits.Height, bits.Stride);
+            source.Freeze();
+            return source;
+        }
+        finally { image.UnlockBits(bits); }
+    }
 }
 
 internal static class N
@@ -335,6 +477,7 @@ internal static class N
     [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] internal struct Point { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] internal struct MonitorInfo { public int Size; public Rect Monitor, Work; public int Flags; }
+    [StructLayout(LayoutKind.Sequential)] internal struct Placement { public int Length, Flags, ShowCmd; public Point Min, Max; public Rect Normal; }
 
     [DllImport("user32.dll", SetLastError = true)] internal static extern nint SetWindowsHookEx(int id, HookProc proc, nint module, uint thread);
     [DllImport("user32.dll")] internal static extern bool UnhookWindowsHookEx(nint hook);
@@ -358,4 +501,11 @@ internal static class N
     [DllImport("user32.dll")] internal static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
     [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
+    [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out Rect value, int size);
+    [DllImport("user32.dll")] internal static extern nint GetAncestor(nint hwnd, uint flags);
+    [DllImport("user32.dll")] internal static extern nint GetLastActivePopup(nint hwnd);
+    [DllImport("user32.dll")] internal static extern bool IsWindow(nint hwnd);
+    [DllImport("user32.dll")] internal static extern bool IsHungAppWindow(nint hwnd);
+    [DllImport("user32.dll")] internal static extern bool GetWindowPlacement(nint hwnd, ref Placement placement);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern nint FindWindowEx(nint parent, nint after, string? className, string? title);
 }

@@ -555,7 +555,7 @@ public sealed class NativeWindowTracker : IDisposable
     /// Store apps (Settings, Calculator…) live inside ApplicationFrameHost.exe, which has no icon of its own.
     /// Use the hosted app's process instead, or an empty path (skipped) when the app is not attached yet.
     /// </summary>
-    private static string ResolveFrameHost(nint windowHandle, out string? appId)
+    internal static string ResolveFrameHost(nint windowHandle, out string? appId)
     {
         GetWindowThreadProcessId(windowHandle, out var hostProcessId);
         nint child = 0;

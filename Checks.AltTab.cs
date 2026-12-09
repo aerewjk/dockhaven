@@ -8,6 +8,36 @@ namespace Dockhaven;
 
 internal static partial class Checks
 {
+    /// <summary>The Alt+Tab window rules on made-up windows: no real window or input is touched.</summary>
+    private static void CheckAltTabRules(TextWriter log)
+    {
+        static AltTabSwitcher.WindowFacts W(nint handle, int ex = 0, bool visible = true, bool cloaked = false, bool dockhaven = false,
+            string cls = "App", string title = "Window", int width = 800, bool minimized = false, nint owner = 0) =>
+            new(handle, visible, ex, cloaked, dockhaven, cls, title, width, 600, minimized, owner);
+        AltTabSwitcher.WindowFacts[] zOrder =
+        [
+            W(4, ex: 0x40080), // tool window that asks for a taskbar button: shown
+            W(2, visible: false), W(3, ex: 0x80), W(1), W(5, ex: 0x08000000), W(6, cloaked: true), W(7, dockhaven: true),
+            W(8, cls: "Progman"), W(9, title: ""),
+            W(10, width: 0, minimized: true), // minimized: shown even though its rectangle is empty
+            W(11, owner: 1), // dialog of window 1: window 1 stands for it
+            W(12, ex: 0x40000, owner: 1), // owned but WS_EX_APPWINDOW: shown
+            W(13, owner: 50), W(14, owner: 50), // popups of a hidden owner: only the last active one
+            W(15, width: 0), // zero-size and not minimized
+            W(62, owner: 60) // hidden owner 60 -> hidden popup 61 -> visible 62: the walk follows the chain
+        ];
+        var popups = new Dictionary<nint, nint> { [50] = 13, [60] = 61, [61] = 62 };
+        nint LastActive(nint handle) => popups.GetValueOrDefault(handle, handle);
+        bool Visible(nint handle) => zOrder.Any(window => window.Handle == handle && window.Visible);
+        var shown = AltTabSwitcher.Order(zOrder, 11, 1, LastActive, Visible).Select(window => (int)window.Handle).ToArray();
+        if (!shown.SequenceEqual([1, 4, 10, 12, 13, 62]))
+            throw new InvalidOperationException($"Alt+Tab rules listed [{string.Join(", ", shown)}] instead of [1, 4, 10, 12, 13, 62].");
+        var many = Enumerable.Range(1, 40).Select(index => W(index)).ToArray();
+        if (AltTabSwitcher.Order(many, 0, 0, LastActive, _ => true).Count != many.Length)
+            throw new InvalidOperationException("Alt+Tab dropped windows when 40 were open.");
+        log.WriteLine("PASS Alt+Tab rules: tool, no-activate, cloaked, own, owned, hidden-owner and minimized windows, foreground first, 40 windows kept.");
+    }
+
     private static async Task CheckAltTab(App app, TextWriter log)
     {
         var windows = Enumerable.Range(1, 3).Select(index => new Window

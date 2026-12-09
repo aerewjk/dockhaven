@@ -17,6 +17,7 @@ internal static partial class Checks
         CheckSecurityPolicies(log);
         await CheckUpgrades(app, log);
         CheckSelectedFeatures(log);
+        CheckAltTabRules(log);
         var cases = 0;
         foreach (var screen in new[]
         {
