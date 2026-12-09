@@ -244,6 +244,7 @@ public sealed partial class UiText
         ["NasTitle"] = "محركات الشبكة",
         ["NasRefresh"] = "تحديث",
         ["NasReconnect"] = "إعادة الاتصال",
+        ["NasEmpty"] = "لا توجد محركات شبكة",
         ["TrayTitle"] = "التطبيقات في الخلفية",
         ["TrayEmpty"] = "لا توجد تطبيقات بأيقونات في الخلفية.",
         ["TrayCount"] = "تطبيقات الخلفية: {0}",

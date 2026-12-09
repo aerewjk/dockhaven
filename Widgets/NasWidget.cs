@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -10,8 +12,8 @@ using Dockhaven.Services;
 namespace Dockhaven.Widgets;
 
 /// <summary>
-/// Network drives (NAS): lists every mapped drive letter, shows whether its share answers and how full it is, and
-/// reconnects a dropped one with the remembered mapping. Hidden while no network drive is mapped.
+/// Network drives: lists every mapped network drive letter (Z: \\SERVER\share, NAS shares), shows whether its share
+/// answers and how full it is, and reconnects a dropped one with the remembered mapping.
 /// </summary>
 public sealed class NasWidget : DockWidget
 {
@@ -20,7 +22,11 @@ public sealed class NasWidget : DockWidget
 
     private sealed record Drive(string Letter, string Remote, bool Online, long Total, long Free);
 
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+    private static extern int WNetGetConnection(string localName, StringBuilder remoteName, ref int length);
+
     private readonly Button _tile;
+    private readonly TextBlock _label;
     private readonly WidgetPopup _popup;
     private readonly TextBlock _caption;
     private readonly StackPanel _list = new();
@@ -34,19 +40,20 @@ public sealed class NasWidget : DockWidget
         var icon = Ui.Icon("IconHardDrive", 15);
         icon.Margin = new Thickness(0, 0, 9, 0);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Ui.Text("NAS", 12, FontWeights.SemiBold));
+        _label = Ui.Text("", 12, FontWeights.SemiBold);
+        text.Children.Add(_label);
         _caption = Ui.Text("", 10, brushKey: "TextSecondary");
         text.Children.Add(_caption);
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(icon);
         row.Children.Add(text);
         _tile = Ui.Tile(row, (_, _) => Toggle());
-        _tile.Visibility = Visibility.Collapsed;
         _popup = new WidgetPopup(_tile);
 
         var refresh = Ui.IconButton(Ui.Icon("IconRefresh", 12), (_, _) => _ = RefreshAsync(), UiText.Get("NasRefresh"));
         _card.Children.Add(Ui.Header(UiText.Get("NasTitle"), () => _popup.Close(), refresh));
         _card.Children.Add(_list);
+        Render();
         _timer.Tick += (_, _) => _ = RefreshAsync();
         UiText.Current.PropertyChanged += (_, _) => Render();
     }
@@ -79,18 +86,33 @@ public sealed class NasWidget : DockWidget
         _timer.Start();
     }
 
-    /// <summary>Mapped drives as Windows remembers them (letter, share path); a dropped drive is still listed here.</summary>
+    /// <summary>
+    /// Mapped network drives: the ones Windows remembers (a dropped drive is still listed there) plus any other drive
+    /// letter Windows reports as a network drive, such as one mapped for this session only.
+    /// </summary>
     private static List<(string Letter, string Remote)> Mapped()
     {
-        var result = new List<(string, string)>();
-        using var key = Registry.CurrentUser.OpenSubKey("Network");
-        if (key is null) return result;
-        foreach (var letter in key.GetSubKeyNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+        var result = new List<(string Letter, string Remote)>();
+        using (var key = Registry.CurrentUser.OpenSubKey("Network"))
         {
-            using var sub = key.OpenSubKey(letter);
-            if (letter.Length == 1 && sub?.GetValue("RemotePath") is string remote) result.Add((letter.ToUpperInvariant(), remote));
+            foreach (var letter in key?.GetSubKeyNames() ?? [])
+            {
+                using var sub = key!.OpenSubKey(letter);
+                if (letter.Length == 1 && sub?.GetValue("RemotePath") is string remote) result.Add((letter.ToUpperInvariant(), remote));
+            }
         }
-        return result;
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            if (drive.DriveType != DriveType.Network) continue;
+            var letter = drive.Name[..1].ToUpperInvariant();
+            if (result.Any(r => r.Letter == letter)) continue;
+            var remote = new StringBuilder(260);
+            var length = remote.Capacity;
+            // 0 = connected, 1201 = remembered but not connected; both give the share path.
+            var status = WNetGetConnection(letter + ":", remote, ref length);
+            result.Add((letter, status is 0 or 1201 ? remote.ToString() : ""));
+        }
+        return result.OrderBy(r => r.Letter, StringComparer.Ordinal).ToList();
     }
 
     private static async Task<Drive> ProbeAsync(string letter, string remote)
@@ -131,18 +153,22 @@ public sealed class NasWidget : DockWidget
 
     private void Render()
     {
-        var visible = _drives.Count > 0;
-        if ((_tile.Visibility == Visibility.Visible) != visible)
+        _label.Text = UiText.Get("NasTitle");
+        _list.Children.Clear();
+        if (_drives.Count == 0)
         {
-            _tile.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            RaiseLayoutChanged();
+            _caption.Text = UiText.Get("NasEmpty");
+            _caption.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            var empty = Ui.Text(UiText.Get("NasEmpty"), 12, brushKey: "TextSecondary");
+            empty.Margin = new Thickness(4, 8, 4, 8);
+            _list.Children.Add(empty);
+            return;
         }
         var offline = _drives.Where(d => !d.Online).ToList();
         _caption.Text = offline.Count == 0
             ? UiText.Format("NasAllOnline", _drives.Count)
             : UiText.Format("NasOffline", string.Join(" ", offline.Select(d => d.Letter + ":")));
         _caption.Foreground = offline.Count == 0 ? Green : Red;
-        _list.Children.Clear();
         foreach (var drive in _drives) _list.Children.Add(Row(drive));
     }
 
@@ -153,7 +179,7 @@ public sealed class NasWidget : DockWidget
     private FrameworkElement Row(Drive drive)
     {
         var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = drive.Online ? Green : Red, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        var name = Ui.Text($"{drive.Letter}:  {drive.Remote}", 12, FontWeights.SemiBold);
+        var name = Ui.Text($"{drive.Letter}:  {drive.Remote}".TrimEnd(), 12, FontWeights.SemiBold);
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         lines.Children.Add(name);
@@ -173,7 +199,7 @@ public sealed class NasWidget : DockWidget
         var content = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(dot, Dock.Left);
         content.Children.Add(dot);
-        if (!drive.Online)
+        if (!drive.Online && drive.Remote.Length > 0)
         {
             var reconnect = Ui.Pill(UiText.Get("NasReconnect"), (_, e) =>
             {
