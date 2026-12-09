@@ -27,6 +27,9 @@ internal sealed class UsbEjectWidget : DockWidget
         if (_tile.ContextMenu is { } menu) menu.IsOpen = false;
     }
 
+    // The tile leaves the bar when the last drive goes; its drive list must not stay open behind it.
+    public override void Stop() => ClosePopup();
+
     private async Task ShowDrives()
     {
         _tile.IsEnabled = false;
