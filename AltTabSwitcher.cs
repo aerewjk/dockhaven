@@ -320,6 +320,9 @@ internal sealed class AltTabSwitcher : IDisposable
     internal static List<Entry> Enumerate()
     {
         var own = Environment.ProcessId;
+        // Dockhaven's own windows with a taskbar button (Settings, Files...) are listed; the dock, bars and overlays are not.
+        var listed = System.Windows.Application.Current?.Windows.OfType<Window>().Where(window => window.ShowInTaskbar)
+            .Select(window => new System.Windows.Interop.WindowInteropHelper(window).Handle).ToHashSet() ?? [];
         var facts = new List<WindowFacts>();
         var title = new StringBuilder(256);
         var cls = new StringBuilder(128);
@@ -337,7 +340,7 @@ internal sealed class AltTabSwitcher : IDisposable
             var minimized = N.IsIconic(h);
             var (width, height) = Size(h, minimized);
             facts.Add(new WindowFacts(h, true, N.GetWindowLong(h, -20), N.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0,
-                TestOnlyOwn ? pid != own || !text.StartsWith("Test window") : pid == own,
+                TestOnlyOwn ? pid != own || !text.StartsWith("Test window") : pid == own && !listed.Contains(h),
                 cls.ToString(), text, width, height, minimized, N.GetAncestor(h, 3 /* GA_ROOTOWNER */)));
             return true;
         }, 0);
