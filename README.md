@@ -31,10 +31,13 @@ Dockhaven replaces the Windows taskbar with a polished, macOS-style dock and put
 - Frosted-glass look over a still or **live (video) wallpaper**, light and dark themes, and a realistic effects layer (rain, snow, stars, fireflies, fireworks, confetti).
 
 ### Widgets
-Media player with synced lyrics, weather, clock and world clocks, battery, CPU / RAM / VRAM, volume and per-app volume, quick controls, calendar, to-do, notes, clipboard history with OCR, timers, USB eject, file shelf, virtual desktops, notification centre and more. Widgets live in the dock or a top bar.
+Media player with synced lyrics, weather, clock and world clocks, battery, CPU / RAM / VRAM, volume and per-app volume, quick controls, calendar, to-do, notes, clipboard history with OCR, timers, file shelf, virtual desktops, notification centre and more. **Network Drives** lists mapped network drives. **Eject USB** appears when the widget is enabled and Dockhaven detects an ejectable USB drive. Widgets live in the dock or a top bar.
+
+### Start launcher
+The taller launcher gives you a pinned-app grid, app search, quick shortcuts and a recent-apps view you can enable in Settings.
 
 ### 3D Alt+Tab switcher
-Replace Alt+Tab with a 3D window switcher in **Flip 3D**, **Cover Flow** or **Carousel** style. A quick tap jumps to the previous window; arrows, Tab, mouse wheel and clicks move and pick; Esc cancels.
+Replace Alt+Tab with a 3D window switcher in **Flip 3D**, **Cover Flow** or **Carousel** style. It lists switchable app windows, including minimized windows, and uses higher-resolution previews where Windows provides them. A quick tap jumps to the previous window. Use the arrow keys, Tab, mouse wheel or clicks to navigate, and Esc to cancel.
 
 <p align="center">
   <img src="docs/images/switcher-flip.png" alt="Flip 3D" width="31%" />

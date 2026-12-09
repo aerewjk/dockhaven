@@ -29,9 +29,12 @@ internal sealed class AltTabSwitcher : IDisposable
 
     /// <summary>The last picture of each window, shown first next time and while it is minimized (PrintWindow cannot draw it then).</summary>
     // shortcut: snapshots are kept at SnapshotSize to bound memory, so a minimized window's card is softer than a live one.
-    private static readonly ConcurrentDictionary<nint, BitmapSource> Snapshots = new();
+    private readonly record struct WindowIdentity(nint Handle, uint Process, uint Thread, string Title);
+    private static readonly Dictionary<WindowIdentity, BitmapSource> Snapshots = new();
+    private static readonly SemaphoreSlim CaptureSlots = new(4);
+    private static readonly ConcurrentDictionary<WindowIdentity, TaskCompletionSource<BitmapSource?>> Capturing = new();
     private const int SnapshotSize = 1280;
-    private volatile int _textureSize = 1920;
+    private const int SnapshotLimit = 24;
 
     /// <summary>Test switch: list only this program's own windows, so a screenshot never shows other programs.</summary>
     internal static bool TestOnlyOwn;
@@ -46,6 +49,7 @@ internal sealed class AltTabSwitcher : IDisposable
     private volatile Dispatcher? _keyboard;
     private volatile bool _disposed;
     private volatile nint _allowedForeground;
+    private readonly List<nint> _recentWindows = [];
     private Gesture? _keyboardGesture;
     private readonly HashSet<uint> _swallowedKeys = [];
     private Gesture? _activeGesture;
@@ -53,7 +57,7 @@ internal sealed class AltTabSwitcher : IDisposable
     private List<Entry> _items = [];
     private int _selected;
     private volatile int _session;
-    private Task _captureTask = Task.CompletedTask;
+    private CancellationTokenSource? _captureCancellation;
 
     /// <summary>"flip", "cover" or "carousel".</summary>
     internal string Style { get; set; } = "flip";
@@ -77,6 +81,10 @@ internal sealed class AltTabSwitcher : IDisposable
     {
         if (window == _allowedForeground) return;
         _allowedForeground = NativeWindowTracker.IsElevated(window) ? 0 : window;
+        if (window == 0) return;
+        _recentWindows.Remove(window);
+        _recentWindows.Insert(0, window);
+        if (_recentWindows.Count > 64) _recentWindows.RemoveAt(64);
     }
 
     // ---- Keyboard ------------------------------------------------------------------------------
@@ -173,16 +181,15 @@ internal sealed class AltTabSwitcher : IDisposable
         if (_activeGesture == gesture) { Move(by); return; }
         try
         {
-            _items = Enumerate();
+            _items = Enumerate(TestOnlyOwn ? null : _recentWindows);
             if (_items.Count < 2) { FallBack(gesture, by); return; }
-            foreach (var handle in Snapshots.Keys) if (!N.IsWindow(handle)) Snapshots.TryRemove(handle, out _);
-            _textureSize = TextureSize();
             _activeGesture = gesture;
             _selected = by;
             var session = ++_session;
             // Mask the menu-bar shortcut while Alt is still held.
             if (!gesture.AltReleased) Send([Key(0xE8), Key(0xE8, KeyUp)]);
-            if (_captureTask.IsCompleted) _captureTask = CaptureSessionsAsync();
+            _captureCancellation = new CancellationTokenSource();
+            _ = CaptureSessionAsync(_items, TextureSize(), _captureCancellation.Token);
             _ = ShowWhenReady(session, gesture);
         }
         catch (Exception ex)
@@ -215,24 +222,46 @@ internal sealed class AltTabSwitcher : IDisposable
         if (Send([.. keys]) != keys.Count) AppLog.Write("Alt+Tab could not replay the Windows shortcut.");
     }
 
-    private async Task CaptureSessionsAsync()
+    private static async Task CaptureSessionAsync(List<Entry> items, int size, CancellationToken cancellation)
     {
-        // PrintWindow can block. Service the latest session when the single worker becomes free.
-        while (_activeGesture is not null)
+        try
         {
-            var session = _session;
-            var items = _items;
-            var size = _textureSize;
-            // Front cards first, a few at a time, so one slow window does not hold up the rest.
-            await Task.Run(() => Parallel.ForEach(Partitioner.Create(items, EnumerablePartitionerOptions.NoBuffering),
-                new ParallelOptions { MaxDegreeOfParallelism = 4 }, (item, loop) =>
+            await Parallel.ForEachAsync(items, new ParallelOptions
+            {
+                CancellationToken = cancellation,
+                MaxDegreeOfParallelism = 4
+            }, async (item, token) =>
+            {
+                if (item.Minimized || N.IsHungAppWindow(item.Handle)) return;
+                var identity = Identify(item.Handle);
+                if (identity.Thread == 0) return;
+                var pending = new TaskCompletionSource<BitmapSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var active = Capturing.GetOrAdd(identity, pending);
+                if (active != pending)
                 {
-                    if (session != _session) { loop.Stop(); return; }
-                    if (item.Minimized || N.IsHungAppWindow(item.Handle)) return;
-                    if (Capture(item.Handle, size) is { } picture) item.Picture = picture;
-                }));
-            if (_session == session) return;
+                    if (await active.Task.WaitAsync(token).ConfigureAwait(false) is { } existing) item.Picture = existing;
+                    return;
+                }
+                BitmapSource? picture = null;
+                try
+                {
+                    await CaptureSlots.WaitAsync(token).ConfigureAwait(false);
+                    try
+                    {
+                        if (!token.IsCancellationRequested && identity == Identify(item.Handle))
+                            picture = Capture(item.Handle, size);
+                        if (picture is not null) item.Picture = picture;
+                    }
+                    finally { CaptureSlots.Release(); }
+                }
+                finally
+                {
+                    Capturing.TryRemove(identity, out _);
+                    pending.TrySetResult(picture);
+                }
+            }).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
     }
 
     private async Task ShowWhenReady(int session, Gesture gesture)
@@ -272,6 +301,9 @@ internal sealed class AltTabSwitcher : IDisposable
     {
         if (_activeGesture is { } gesture) gesture.PassThrough = true;
         _activeGesture = null;
+        _captureCancellation?.Cancel();
+        _captureCancellation?.Dispose();
+        _captureCancellation = null;
         _session++;
         var overlay = _overlay;
         _overlay = null;
@@ -306,18 +338,29 @@ internal sealed class AltTabSwitcher : IDisposable
     }
 
     /// <summary>The windows Alt+Tab lists in Z-order (most recently used first), with the foreground one in front.</summary>
-    // shortcut: Z-order stands in for Windows' private MRU list; an always-on-top window can rank above older windows.
+    // shortcut: windows Dockhaven has yet to see activated use Z-order until foreground history is available.
     internal static List<WindowFacts> Order(IEnumerable<WindowFacts> zOrder, nint foreground, nint foregroundRoot,
-        Func<nint, nint> lastActivePopup, Func<nint, bool> visible)
+        Func<nint, nint> lastActivePopup, Func<nint, bool> visible, IReadOnlyList<nint>? recent = null)
     {
         var list = zOrder.Where(window => Shows(window, lastActivePopup, visible)).ToList();
+        if (recent is not null)
+            for (var i = recent.Count - 1; i >= 0; i--)
+                BringForward(list.FindIndex(window => window.Handle == recent[i]));
         var front = list.FindIndex(window => window.Handle == foreground);
         if (front < 0) front = list.FindIndex(window => window.Handle == foregroundRoot);
-        if (front > 0) { var window = list[front]; list.RemoveAt(front); list.Insert(0, window); }
+        BringForward(front);
         return list;
+
+        void BringForward(int index)
+        {
+            if (index <= 0) return;
+            var window = list[index];
+            list.RemoveAt(index);
+            list.Insert(0, window);
+        }
     }
 
-    internal static List<Entry> Enumerate()
+    internal static List<Entry> Enumerate(IReadOnlyList<nint>? recent = null)
     {
         var own = Environment.ProcessId;
         // Dockhaven's own windows with a taskbar button (Settings, Files...) are listed; the dock, bars and overlays are not.
@@ -346,7 +389,7 @@ internal sealed class AltTabSwitcher : IDisposable
         }, 0);
         var foreground = N.GetForegroundWindow();
         var paths = new Dictionary<uint, string?>();
-        return [.. Order(facts, foreground, N.GetAncestor(foreground, 3), N.GetLastActivePopup, N.IsWindowVisible).Select(window =>
+        return [.. Order(facts, foreground, N.GetAncestor(foreground, 3), N.GetLastActivePopup, N.IsWindowVisible, recent).Select(window =>
         {
             string? path;
             if (window.Class == "ApplicationFrameWindow")
@@ -360,7 +403,7 @@ internal sealed class AltTabSwitcher : IDisposable
                 if (!paths.TryGetValue(pid, out path)) paths[pid] = path = NativeWindowTracker.ExecutablePathOf(window.Handle);
             }
             var (width, height) = (window.Width, window.Height);
-            Snapshots.TryGetValue(window.Handle, out var snapshot);
+            var snapshot = CachedPicture(window.Handle);
             if (window.Minimized && snapshot is not null) (width, height) = (snapshot.PixelWidth, snapshot.PixelHeight);
             return new Entry(window.Handle, window.Title, path is null ? "" : System.IO.Path.GetFileNameWithoutExtension(path),
                 Math.Max(1, width), Math.Max(1, height), window.Minimized, path) { Picture = snapshot };
@@ -396,10 +439,12 @@ internal sealed class AltTabSwitcher : IDisposable
     /// Copies a window at its real pixel size. PW_RENDERFULLCONTENT draws Chromium, Electron, UWP and other
     /// DirectComposition windows; when that gives nothing the classic copy is tried. Null when both are blank.
     /// </summary>
-    private static BitmapSource? Capture(nint handle, int size)
+    internal static BitmapSource? Capture(nint handle, int size)
     {
         try
         {
+            var identity = Identify(handle);
+            if (identity.Thread == 0) return null;
             if (!N.GetWindowRect(handle, out var r) || r.Right <= r.Left || r.Bottom <= r.Top) return null;
             var whole = new System.Drawing.Rectangle(0, 0, r.Right - r.Left, r.Bottom - r.Top);
             var frame = whole; // without the invisible resize borders
@@ -410,15 +455,36 @@ internal sealed class AltTabSwitcher : IDisposable
             if (!Print(bitmap, handle, 2 /* PW_RENDERFULLCONTENT */, frame) && !Print(bitmap, handle, 0, frame)) return null;
             using var sized = Resize(bitmap, frame, size);
             var picture = ToSource(sized);
-            if (Math.Max(sized.Width, sized.Height) <= SnapshotSize) Snapshots[handle] = picture;
-            else
+            var snapshot = picture;
+            if (Math.Max(sized.Width, sized.Height) > SnapshotSize)
             {
                 using var small = Resize(sized, new System.Drawing.Rectangle(0, 0, sized.Width, sized.Height), SnapshotSize);
-                Snapshots[handle] = ToSource(small);
+                snapshot = ToSource(small);
+            }
+            if (identity != Identify(handle)) return null;
+            lock (Snapshots)
+            {
+                Snapshots.Remove(identity);
+                if (Snapshots.Count == SnapshotLimit) Snapshots.Remove(Snapshots.Keys.First());
+                Snapshots.Add(identity, snapshot);
             }
             return picture;
         }
         catch (Exception ex) when (ex is ArgumentException or ExternalException or InvalidOperationException) { return null; }
+    }
+
+    private static WindowIdentity Identify(nint handle)
+    {
+        var thread = N.GetWindowThreadProcessId(handle, out var process);
+        var title = new StringBuilder(256);
+        N.GetWindowText(handle, title, title.Capacity);
+        return new WindowIdentity(handle, process, thread, title.ToString());
+    }
+
+    private static BitmapSource? CachedPicture(nint handle)
+    {
+        var identity = Identify(handle);
+        lock (Snapshots) return Snapshots.GetValueOrDefault(identity);
     }
 
     private static bool Print(System.Drawing.Bitmap bitmap, nint handle, uint flags, System.Drawing.Rectangle frame)

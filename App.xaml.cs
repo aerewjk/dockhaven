@@ -74,7 +74,7 @@ public partial class App : Application
                 foreach (var style in new[] { "carousel", "cover", "flip" })
                 {
                     var entries = AltTabSwitcher.Enumerate();
-                    foreach (var en in entries) en.Picture = typeof(AltTabSwitcher).GetMethod("Capture", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, [en]) as System.Windows.Media.Imaging.BitmapSource;
+                    foreach (var entry in entries) entry.Picture = AltTabSwitcher.Capture(entry.Handle, 1280);
                     System.IO.File.AppendAllText(tabPath + ".txt", style + " " + entries.Count + " pics=" + entries.Count(x => x.Picture != null) + Environment.NewLine); var overlay = new FlipOverlay(entries, style, 1, _ => { }, _ => { }) { Left = -5000, Top = 0, Width = 1280, Height = 720 };
                     overlay.Show();
                     await Task.Delay(300); overlay.MoveTo(2); await Task.Delay(1500);

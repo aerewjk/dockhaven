@@ -32,6 +32,9 @@ internal static partial class Checks
         var shown = AltTabSwitcher.Order(zOrder, 11, 1, LastActive, Visible).Select(window => (int)window.Handle).ToArray();
         if (!shown.SequenceEqual([1, 4, 10, 12, 13, 62]))
             throw new InvalidOperationException($"Alt+Tab rules listed [{string.Join(", ", shown)}] instead of [1, 4, 10, 12, 13, 62].");
+        var recent = AltTabSwitcher.Order(zOrder, 11, 1, LastActive, Visible, [1, 12, 50]);
+        if (recent[0].Handle != 1 || recent[1].Handle != 12)
+            throw new InvalidOperationException("Alt+Tab Z-order overrode the previous active window.");
         var many = Enumerable.Range(1, 40).Select(index => W(index)).ToArray();
         if (AltTabSwitcher.Order(many, 0, 0, LastActive, _ => true).Count != many.Length)
             throw new InvalidOperationException("Alt+Tab dropped windows when 40 were open.");
