@@ -104,12 +104,8 @@ public partial class StartMenuWindow : Window
         };
         _powerShortcut = new Entry(UiText.Get("StartPower"), () => { }, Glyph: (Geometry)FindResource("StartPowerGlyph"));
         Shortcuts.ItemsSource = shortcuts.Append(_powerShortcut).ToArray();
-        UserName.Text = CurrentUser.Value.Name;
-        if (CurrentUser.Value.Picture is { } picture)
-        {
-            UserPicture.Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
-            UserPicture.Visibility = Visibility.Visible;
-        }
+        UserName.Text = Environment.UserName;
+        ShowUser();
         GpuTransparency.Prepare(this);
         FlowDirection = UiText.Current.FlowDirection;
         var a = anchor.PointToScreen(new Point(0, 0));
@@ -507,6 +503,17 @@ public partial class StartMenuWindow : Window
                 { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception ex) { Trace.TraceWarning("Power command failed: {0}", ex.Message); }
+    }
+
+    // A domain name lookup can be slow away from the network, so it never holds up opening Start.
+    private async void ShowUser()
+    {
+        var (name, picture) = CurrentUser.IsValueCreated ? CurrentUser.Value : await Task.Run(() => CurrentUser.Value);
+        if (_closed) return;
+        UserName.Text = name;
+        if (picture is null) return;
+        UserPicture.Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+        UserPicture.Visibility = Visibility.Visible;
     }
 
     /// <summary>The signed-in user's display name (or account name) and Windows account picture, read once.</summary>
