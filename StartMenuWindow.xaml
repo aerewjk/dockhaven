@@ -11,9 +11,11 @@
         <Style x:Key="StartAction" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="Background" Value="{DynamicResource PanelTile}" />
-            <Setter Property="Padding" Value="10,7" />
-            <Setter Property="Margin" Value="0,0,5,0" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -29,101 +31,230 @@
                 </Setter.Value>
             </Setter>
         </Style>
-    </Window.Resources>
-    <Border x:Name="Surface" Background="{DynamicResource MenuMaterial}" BorderBrush="{DynamicResource PanelTileStroke}"
-            BorderThickness="1" CornerRadius="12" Padding="14">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Grid>
-                <TextBox x:Name="Search" AutomationProperties.Name="{local:Loc StartSearch}" MaxLength="120"
-                         Background="{DynamicResource PanelTile}" Foreground="{DynamicResource TextPrimary}"
-                         CaretBrush="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource PanelTileStroke}"
-                         Height="38" FontSize="15" Padding="10,6" VerticalContentAlignment="Center" />
-                <TextBlock x:Name="Hint" Text="{local:Loc StartSearch}" Foreground="{DynamicResource TextPrimary}" Opacity="0.85"
-                           FontSize="15" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False" />
-            </Grid>
-            <DockPanel Grid.Row="1" Margin="0,12,0,7">
-                <Button x:Name="AllApps" DockPanel.Dock="Right" Style="{StaticResource StartAction}"
-                        Content="{local:Loc StartAllApps}" Click="BrowseApps" />
-                <Button x:Name="RecentApps" DockPanel.Dock="Right" Style="{StaticResource StartAction}"
-                        Content="{local:Loc StartRecentButton}" Click="BrowseRecent" />
-                <TextBlock x:Name="Section" VerticalAlignment="Center" Margin="4,0" FontSize="14" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" />
+        <!-- Flat row/tile button (recent apps) and round icon button (bottom bar). -->
+        <Style x:Key="StartFlat" TargetType="Button" BasedOn="{StaticResource StartAction}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style x:Key="StartIcon" TargetType="Button" BasedOn="{StaticResource StartAction}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="11" />
+            <Setter Property="Margin" Value="2,0" />
+        </Style>
+        <Style x:Key="GlyphFallback" TargetType="Viewbox">
+            <Setter Property="Opacity" Value="0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Source, ElementName=AppIcon}" Value="{x:Null}"><Setter Property="Opacity" Value="1" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <ItemsPanelTemplate x:Key="RowPanel"><VirtualizingStackPanel /></ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="TilePanel"><UniformGrid Columns="6" VerticalAlignment="Top" /></ItemsPanelTemplate>
+        <DataTemplate x:Key="RowTemplate">
+            <DockPanel MinHeight="34">
+                <Grid Width="28" Height="28" Margin="0,0,12,0" FlowDirection="LeftToRight">
+                    <Viewbox Margin="5" Style="{StaticResource GlyphFallback}">
+                        <Path Data="{Binding Glyph, TargetNullValue={StaticResource IconApps}}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round" />
+                    </Viewbox>
+                    <Image x:Name="AppIcon" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"
+                           Loaded="IconChanged" DataContextChanged="IconContextChanged" />
+                </Grid>
+                <TextBlock Text="{Binding Name}" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </DockPanel>
-            <Grid Grid.Row="2">
-                <ListBox x:Name="Results" Background="Transparent" BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
-                         VirtualizingPanel.VirtualizationMode="Recycling"
-                         AutomationProperties.Name="{Binding Text, ElementName=Section}">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Row" Background="Transparent" CornerRadius="7" Margin="0,1" Padding="8,4">
-                                            <ContentPresenter />
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource PanelTileHover}" /></Trigger>
-                                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentText}" /></Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel MinHeight="27">
-                                <Grid Width="23" Height="23" Margin="0,0,9,0" FlowDirection="LeftToRight">
-                                    <Viewbox Margin="4"><Viewbox.Style><Style TargetType="Viewbox">
-                                        <Style.Triggers><DataTrigger Binding="{Binding Source, ElementName=AppIcon}" Value="{x:Null}">
-                                            <Setter Property="Opacity" Value="1" />
-                                        </DataTrigger></Style.Triggers>
-                                        <Setter Property="Opacity" Value="0" />
-                                    </Style></Viewbox.Style><Path Data="{Binding Glyph, TargetNullValue={StaticResource IconApps}}"
-                                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
-                                        StrokeThickness="1.5" StrokeLineJoin="Round" /></Viewbox>
-                                    <Image x:Name="AppIcon" Width="23" Height="23" Loaded="IconChanged" DataContextChanged="IconContextChanged" />
-                                </Grid>
-                                <TextBlock Text="{Binding Name}" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock x:Name="Empty" Text="{local:Loc StartNoResults}" Foreground="{DynamicResource TextSecondary}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-            </Grid>
-            <Border Grid.Row="3" BorderBrush="{DynamicResource PanelTileStroke}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
-                <ItemsControl x:Name="Shortcuts">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Style="{StaticResource StartAction}" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}"
-                                    Click="OpenShortcut" PreviewMouseRightButtonUp="ShortcutRightClick"
-                                    HorizontalContentAlignment="Stretch" Margin="2" Padding="7,5">
-                                <DockPanel>
-                                    <Viewbox Width="16" Height="16" Margin="0,0,7,0" FlowDirection="LeftToRight">
-                                        <Path Data="{Binding Glyph}"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                              StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+        </DataTemplate>
+        <DataTemplate x:Key="TileTemplate">
+            <StackPanel Margin="0,8,0,2">
+                <Grid Width="48" Height="48" FlowDirection="LeftToRight" HorizontalAlignment="Center">
+                    <Viewbox Margin="9" Style="{StaticResource GlyphFallback}">
+                        <Path Data="{Binding Glyph, TargetNullValue={StaticResource IconApps}}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round" />
+                    </Viewbox>
+                    <Image x:Name="AppIcon" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality"
+                           Loaded="IconChanged" DataContextChanged="IconContextChanged" />
+                </Grid>
+                <TextBlock Text="{Binding Name}" Margin="0,8,0,0" FontSize="12.5" Height="34" TextAlignment="Center"
+                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Grid x:Name="Card" Margin="12">
+        <!-- The shadow sits on its own empty layer so the scrolling content is never drawn through the effect. -->
+        <Border x:Name="Shadow" Background="{DynamicResource MenuMaterial}" CornerRadius="18">
+            <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.38" Color="Black" /></Border.Effect>
+        </Border>
+        <Border x:Name="Surface" Background="{DynamicResource MenuMaterial}" BorderBrush="{DynamicResource PanelTileStroke}"
+                BorderThickness="1" CornerRadius="18">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Margin="28,24,28,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border x:Name="SearchBox" Background="{DynamicResource PanelTile}" CornerRadius="24" BorderThickness="1" Height="48">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource PanelTileStroke}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=Search}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel Margin="18,0">
+                            <Viewbox Width="18" Height="18" Margin="0,0,12,0" FlowDirection="LeftToRight" Opacity="0.8">
+                                <Path Data="{StaticResource IconSearch}" Stroke="{DynamicResource TextPrimary}" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Viewbox>
+                            <Grid>
+                                <TextBox x:Name="Search" AutomationProperties.Name="{local:Loc StartSearch}" MaxLength="120"
+                                         Background="Transparent" Foreground="{DynamicResource TextPrimary}" BorderThickness="0"
+                                         CaretBrush="{DynamicResource TextPrimary}" FocusVisualStyle="{x:Null}"
+                                         FontSize="16" Padding="0" VerticalContentAlignment="Center" />
+                                <TextBlock x:Name="Hint" Text="{local:Loc StartSearch}" Foreground="{DynamicResource TextSecondary}"
+                                           FontSize="16" Margin="2,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <DockPanel Grid.Row="1" Margin="4,22,0,8">
+                        <Button x:Name="AllApps" DockPanel.Dock="Right" Style="{StaticResource StartAction}" Click="BrowseApps">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{local:Loc StartAllApps}" VerticalAlignment="Center" />
+                                <Viewbox Width="12" Height="12" Margin="6,1,0,0">
+                                    <Path Data="{StaticResource IconChevronRight}" StrokeThickness="2.2"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </Viewbox>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="Back" DockPanel.Dock="Right" Style="{StaticResource StartAction}" Click="BrowseHome">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox Width="12" Height="12" Margin="0,1,6,0">
+                                    <Path Data="{StaticResource IconChevronLeft}" StrokeThickness="2.2"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </Viewbox>
+                                <TextBlock Text="{local:Loc FolderBack}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="Section" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <Grid Grid.Row="2">
+                        <ListBox x:Name="Results" Background="Transparent" BorderThickness="0" Margin="-6,0"
+                                 ItemsPanel="{StaticResource RowPanel}" ItemTemplate="{StaticResource RowTemplate}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 AutomationProperties.Name="{Binding Text, ElementName=Section}">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Row" Background="Transparent" CornerRadius="8" Margin="2,1" Padding="8,4">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource PanelTileHover}" /></Trigger>
+                                                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentText}" /></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <TextBlock x:Name="Empty" Text="{local:Loc StartNoResults}" Foreground="{DynamicResource TextSecondary}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Grid>
+                    <!-- Recently opened apps: shown only when the setting is on and something was opened. -->
+                    <StackPanel x:Name="RecentPanel" Grid.Row="3" Margin="0,14,0,0">
+                        <DockPanel Margin="4,0,0,6">
+                            <Button x:Name="RecentApps" DockPanel.Dock="Right" Style="{StaticResource StartAction}" Click="BrowseRecent">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{local:Loc WallpaperMore}" VerticalAlignment="Center" />
+                                    <Viewbox Width="12" Height="12" Margin="6,1,0,0">
+                                        <Path Data="{StaticResource IconChevronRight}" StrokeThickness="2.2"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Viewbox>
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                </DockPanel>
+                                </StackPanel>
                             </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Border>
-        </Grid>
-    </Border>
+                            <TextBlock Text="{local:Loc StartRecent}" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <ItemsControl x:Name="Recommended" Margin="-6,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource StartFlat}" Margin="2" AutomationProperties.Name="{Binding Name}"
+                                            Click="OpenShortcut" PreviewMouseRightButtonUp="ShortcutRightClick">
+                                        <DockPanel>
+                                            <Grid Width="32" Height="32" Margin="0,0,12,0" FlowDirection="LeftToRight">
+                                                <Viewbox Margin="6" Style="{StaticResource GlyphFallback}">
+                                                    <Path Data="{Binding Glyph, TargetNullValue={StaticResource IconApps}}"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="1.5" StrokeLineJoin="Round" />
+                                                </Viewbox>
+                                                <Image x:Name="AppIcon" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Loaded="IconChanged" DataContextChanged="IconContextChanged" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+                <Border x:Name="BottomBar" Grid.Row="1" Background="{DynamicResource PanelTile}" BorderBrush="{DynamicResource PanelTileStroke}"
+                        BorderThickness="0,1,0,0" CornerRadius="0,0,17,17" Padding="24,10">
+                    <DockPanel>
+                        <ItemsControl x:Name="Shortcuts" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource StartIcon}" AutomationProperties.Name="{Binding Name}" ToolTip="{Binding Name}"
+                                            Click="OpenShortcut" PreviewMouseRightButtonUp="ShortcutRightClick">
+                                        <Viewbox FlowDirection="LeftToRight">
+                                            <Path Data="{Binding Glyph}"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Viewbox>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="34" Height="34" FlowDirection="LeftToRight">
+                                <Ellipse Fill="{DynamicResource PanelTileHover}" />
+                                <Viewbox Margin="8">
+                                    <Path Data="{StaticResource IconPerson}" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                </Viewbox>
+                                <Ellipse x:Name="UserPicture" Visibility="Collapsed" />
+                            </Grid>
+                            <TextBlock x:Name="UserName" Margin="12,0,0,0" FontSize="13.5" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
 </Window>

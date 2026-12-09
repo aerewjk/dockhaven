@@ -398,6 +398,8 @@
  "StartAllApps": "All apps",
  "StartRecent": "Recently opened apps",
  "StartRecentButton": "Recent",
+ "StartPinned": "Pinned",
+ "StartSleep": "Sleep",
  "StartShowRecent": "Show recently opened apps",
  "StartNoResults": "No results",
  "StartExplorer": "File Explorer",

@@ -38,7 +38,7 @@ internal static partial class Checks
         log.WriteLine($"PASS {cases} synthetic placements from 100% to 500%, including portrait, ultrawide, 8K, tiny and negative-coordinate work areas.");
         var bottomStart = StartMenuWindow.Place(new(0, 0, 1280, 860), new Rect(520, 800, 52, 52), Edge.Bottom, 1);
         var shortStart = StartMenuWindow.Place(new(0, 0, 640, 380), new Rect(294, 320, 52, 52), Edge.Bottom, 1);
-        if (bottomStart.Width != 330 || bottomStart.X + bottomStart.Width / 2 != 546 || bottomStart.Y + bottomStart.Height != 792 ||
+        if (bottomStart.Width != 820 || bottomStart.Height != 720 || bottomStart.X + bottomStart.Width / 2 != 546 || bottomStart.Y + bottomStart.Height != 792 ||
             shortStart.Y != 0 || shortStart.Height != 312)
             throw new InvalidOperationException("Start did not stay centered above the bottom dock icon on standard or short displays.");
         var windowsSettings = new StartMenuWindow.Entry("Windows Settings", () => { }, Aliases: "الإعدادات");
@@ -46,7 +46,7 @@ internal static partial class Checks
             || StartMenuWindow.Rank(windowsSettings, "settings") != 2 || StartMenuWindow.Rank(windowsSettings, "الإعدادات") != 3
             || StartMenuWindow.Rank(windowsSettings, "notepad") != -1)
             throw new InvalidOperationException("Start menu search ranking or bilingual aliases failed.");
-        log.WriteLine("PASS Start menu centered above the icon at 330 DIP, stayed above it on a short display, and ranked bilingual search.");
+        log.WriteLine("PASS Start menu centered above the icon at 820 x 720 DIP, stayed above it on a short display, and ranked bilingual search.");
         Display[] fixture =
         [
             new(1, "main", new Int32Rect(0, 0, 2560, 1400), true),

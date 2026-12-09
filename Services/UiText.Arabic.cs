@@ -328,6 +328,8 @@ public sealed partial class UiText
         ["StartDownloads"] = "التنزيلات",
         ["StartRecent"] = "التطبيقات المفتوحة مؤخرًا",
         ["StartRecentButton"] = "الأخيرة",
+        ["StartPinned"] = "المثبّتة",
+        ["StartSleep"] = "سكون",
         ["StartShowRecent"] = "إظهار التطبيقات المفتوحة مؤخرًا",
         ["StartNoResults"] = "لا توجد نتائج",
         ["StartExplorer"] = "مستكشف الملفات",

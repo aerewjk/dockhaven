@@ -397,6 +397,8 @@
  "StartAllApps": "Все приложения",
  "StartRecent": "Недавно открытые приложения",
  "StartRecentButton": "Недавние",
+ "StartPinned": "Закреплено",
+ "StartSleep": "Спящий режим",
  "StartShowRecent": "Показать недавно открытые приложения",
  "StartNoResults": "Нет результатов",
  "StartExplorer": "Проводник файлов",

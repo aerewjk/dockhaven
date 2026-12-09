@@ -21,6 +21,7 @@ public partial class StartMenuWindow : Window
     internal sealed record Entry(string Name, Action Open, string? Id = null, ImageSource? Icon = null,
         string? Aliases = null, Geometry? Glyph = null, string? Target = null);
     private enum View { Home, All, Recent }
+    private const int PinnedColumns = 6, RecommendedCount = 6;
     private Dictionary<string, string> StartPins => ((App)Application.Current).Prefs.StartPins;
 
     private static readonly List<(string Name, string? Id)> RecentEntries = [];
@@ -39,15 +40,20 @@ public partial class StartMenuWindow : Window
     private Entry[] _apps = [];
     private View _view;
     private ContextMenu? _power;
-    private bool _closed;
+    private bool _closed, _dismissing;
+    private bool? _tiles;
 
     internal static void Toggle(FrameworkElement anchor, Edge edge, DockSettings options, IEnumerable<Entry> favorites,
         Action<string, string>? pin = null, Func<string, bool>? isPinned = null)
     {
         if (_open is { } previous)
         {
+            if (ReferenceEquals(previous._anchor, anchor))
+            {
+                previous.Dismiss();
+                return;
+            }
             previous.Close();
-            if (ReferenceEquals(previous._anchor, anchor)) return;
         }
 
         var elapsed = Stopwatch.StartNew();
@@ -69,7 +75,7 @@ public partial class StartMenuWindow : Window
         _options = options;
         _pin = pin;
         _isPinned = isPinned;
-        _favorites = favorites.DistinctBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase).Take(6).ToArray();
+        _favorites = favorites.DistinctBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         Entry[] shortcuts =
         [
             Shortcut("StartExplorer", "explorer.exe", "IconFolderOpen", "File Explorer files مستكشف الملفات Dosya Gezgini"),
@@ -98,6 +104,12 @@ public partial class StartMenuWindow : Window
         };
         _powerShortcut = new Entry(UiText.Get("StartPower"), () => { }, Glyph: (Geometry)FindResource("StartPowerGlyph"));
         Shortcuts.ItemsSource = shortcuts.Append(_powerShortcut).ToArray();
+        UserName.Text = CurrentUser.Value.Name;
+        if (CurrentUser.Value.Picture is { } picture)
+        {
+            UserPicture.Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+            UserPicture.Visibility = Visibility.Visible;
+        }
         GpuTransparency.Prepare(this);
         FlowDirection = UiText.Current.FlowDirection;
         var a = anchor.PointToScreen(new Point(0, 0));
@@ -126,7 +138,7 @@ public partial class StartMenuWindow : Window
             // A context menu can take focus while WPF is still opening its native popup.
             _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
             {
-                if (!_closed && !IsActive && _power?.IsOpen != true) Close();
+                if (!_closed && !IsActive && _power?.IsOpen != true) Dismiss();
             });
         };
         SetCatalog(AppList.Cached ?? []);
@@ -135,13 +147,16 @@ public partial class StartMenuWindow : Window
     internal static Int32Rect Place(Int32Rect work, Rect anchor, Edge edge, double scale)
     {
         var gap = (int)Math.Round(8 * scale);
-        var width = Math.Min(work.Width, (int)Math.Round(330 * scale));
-        var height = Math.Min(work.Height, (int)Math.Round(390 * scale));
-        if (edge == Edge.Bottom)
+        var width = Math.Min(work.Width, (int)Math.Round(820 * scale));
+        // About 82% of the work area, 720 to 1100 DIP, but never more than the screen or the room beside the dock.
+        var height = Math.Min(work.Height, Math.Clamp((int)(work.Height * 0.82), (int)Math.Round(720 * scale), (int)Math.Round(1100 * scale)));
+        var room = edge switch
         {
-            var spaceAbove = (int)Math.Floor(anchor.Top - gap - work.Y);
-            if (spaceAbove > 0) height = Math.Min(height, spaceAbove);
-        }
+            Edge.Bottom => (int)Math.Floor(anchor.Top - gap - work.Y),
+            Edge.Top => (int)Math.Floor(work.Y + work.Height - anchor.Bottom - gap),
+            _ => 0
+        };
+        if (room > 0) height = Math.Min(height, room);
         var centerX = (anchor.Left + anchor.Right - width) / 2;
         var centerY = (anchor.Top + anchor.Bottom - height) / 2;
         var x = edge switch { Edge.Left => anchor.Right + gap, Edge.Right => anchor.Left - width - gap, _ => centerX };
@@ -161,14 +176,56 @@ public partial class StartMenuWindow : Window
         {
             var tint = ThemeManager.CurrentTheme == AppTheme.Light ? Color.FromArgb(0xC0, 250, 250, 253) : Color.FromArgb(0xAD, 18, 20, 27);
             if (GpuTransparency.Frost(this, tint))
+            {
+                // Windows draws the frosted window's own rounded edge and shadow, so the card fills it edge to edge.
                 Surface.Background = new SolidColorBrush(Color.FromArgb(0x18, tint.R, tint.G, tint.B));
+                Surface.BorderThickness = new Thickness(0);
+                Surface.CornerRadius = new CornerRadius(8);
+                BottomBar.CornerRadius = new CornerRadius(0, 0, 8, 8);
+                Shadow.Visibility = Visibility.Collapsed;
+                Card.Margin = new Thickness(0);
+            }
         }
-        if (!_options.Animate || !SystemParameters.ClientAreaAnimation) return;
+        if (Animated) Animate(true, null);
+    }
+
+    private bool Animated => _options.Animate && SystemParameters.ClientAreaAnimation;
+
+    /// <summary>Fades and slides the card in from the dock side (or back out), with a slight zoom.</summary>
+    private void Animate(bool opening, Action? done)
+    {
+        var horizontal = _edge is Edge.Left or Edge.Right;
+        var mirrored = FlowDirection == FlowDirection.RightToLeft; // RTL flips X, so flip it back to keep the dock side
+        var toward = _edge is Edge.Bottom or Edge.Right ? 14.0 : -14.0;
+        if (horizontal && mirrored) toward = -toward;
+        var origin = _edge switch { Edge.Left => new Point(0, 0.5), Edge.Right => new Point(1, 0.5), Edge.Top => new Point(0.5, 0), _ => new Point(0.5, 1) };
+        if (mirrored) origin.X = 1 - origin.X;
         var slide = new TranslateTransform();
-        Surface.RenderTransform = slide;
-        var animation = new DoubleAnimation(_edge is Edge.Bottom or Edge.Right ? 8 : -8, 0, TimeSpan.FromMilliseconds(165)) { EasingFunction = Motion.Out };
-        slide.BeginAnimation(_edge is Edge.Left or Edge.Right ? TranslateTransform.XProperty : TranslateTransform.YProperty, animation);
-        Surface.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, animation.Duration) { EasingFunction = Motion.Out });
+        var zoom = new ScaleTransform();
+        Card.RenderTransformOrigin = origin;
+        Card.RenderTransform = new TransformGroup { Children = { zoom, slide } };
+        var time = TimeSpan.FromMilliseconds(opening ? 200 : 140);
+        var ease = opening ? Motion.Out : Motion.In;
+        DoubleAnimation Tween(double from, double to) => new(from, to, time) { EasingFunction = ease };
+        var fade = Tween(opening ? 0 : 1, opening ? 1 : 0);
+        if (done is not null) fade.Completed += (_, _) => done();
+        slide.BeginAnimation(horizontal ? TranslateTransform.XProperty : TranslateTransform.YProperty, Tween(opening ? toward : 0, opening ? 0 : toward * 0.7));
+        zoom.BeginAnimation(ScaleTransform.ScaleXProperty, Tween(opening ? 0.98 : 1, opening ? 1 : 0.98));
+        zoom.BeginAnimation(ScaleTransform.ScaleYProperty, Tween(opening ? 0.98 : 1, opening ? 1 : 0.98));
+        Card.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>Closes the way the user dismisses it (Esc, clicking away, the Start button again): animated when allowed.
+    /// Launching and code use <see cref="Window.Close"/>, which closes at once.</summary>
+    private void Dismiss()
+    {
+        if (_closed || _dismissing) return;
+        if (!Animated) { Close(); return; }
+        _dismissing = true;
+        if (ReferenceEquals(_open, this)) _open = null; // a new Start can open while this one fades
+        IsHitTestVisible = false;
+        if (_power is { IsOpen: true }) _power.IsOpen = false;
+        Animate(false, () => { if (!_closed) Close(); });
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -246,15 +303,27 @@ public partial class StartMenuWindow : Window
                 ? _apps.FirstOrDefault(app => app.Id == id)
                 : _favorites.FirstOrDefault(app => app.Name == item.Name)).OfType<Entry>().ToArray()
             : [];
+        var home = !searching && _view == View.Home;
         AllApps.Visibility = searching || _view == View.All ? Visibility.Collapsed : Visibility.Visible;
-        RecentApps.Visibility = searching || _view == View.Recent || recent.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Back.Visibility = home || searching ? Visibility.Collapsed : Visibility.Visible;
+        RecentPanel.Visibility = home && recent.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecentApps.Visibility = home && recent.Length > RecommendedCount ? Visibility.Visible : Visibility.Collapsed;
+        Recommended.ItemsSource = home ? recent.Take(RecommendedCount).ToArray() : null;
         Hint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Section.Text = UiText.Get(searching ? "AppGridSearch" : _view switch
         {
             View.Recent => "StartRecent",
             View.All => "StartAllApps",
-            _ => _favorites.Length > 0 ? "StartFavorites" : "StartAllApps"
+            _ => _favorites.Length > 0 ? "StartPinned" : "StartAllApps"
         });
+        // Pinned apps are a grid of big icons; search results, all apps and recent apps are a list.
+        var tiles = home && _favorites.Length > 0;
+        if (tiles != _tiles)
+        {
+            _tiles = tiles;
+            Results.ItemsPanel = (ItemsPanelTemplate)FindResource(tiles ? "TilePanel" : "RowPanel");
+            Results.ItemTemplate = (DataTemplate)FindResource(tiles ? "TileTemplate" : "RowTemplate");
+        }
         Results.ItemsSource = searching
             ? _settings.Concat(_favorites).Concat(_apps)
                 .Select(entry => (Entry: entry, Rank: Rank(entry, query))).Where(hit => hit.Rank >= 0)
@@ -267,6 +336,7 @@ public partial class StartMenuWindow : Window
 
     private void BrowseApps(object sender, RoutedEventArgs e) { _view = View.All; Refresh(); Search.Focus(); }
     private void BrowseRecent(object sender, RoutedEventArgs e) { _view = View.Recent; Refresh(); Search.Focus(); }
+    private void BrowseHome(object sender, RoutedEventArgs e) { _view = View.Home; Refresh(); Search.Focus(); }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
@@ -290,12 +360,16 @@ public partial class StartMenuWindow : Window
         {
             if (Search.Text.Length > 0) Search.Clear();
             else if (_view != View.Home) { _view = View.Home; Refresh(); Search.Focus(); }
-            else Close();
+            else Dismiss();
             e.Handled = true;
         }
-        else if (Search.IsKeyboardFocusWithin && e.Key is Key.Up or Key.Down && Results.Items.Count > 0)
+        else if (Search.IsKeyboardFocusWithin && Results.Items.Count > 0 && (e.Key is Key.Up or Key.Down || (_tiles == true && e.Key is Key.Left or Key.Right)))
         {
-            Results.SelectedIndex = Math.Clamp(Results.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, Results.Items.Count - 1);
+            // In the pinned grid the arrows move by tile (Left/Right) and by row (Up/Down); in RTL the grid runs right to left.
+            var row = _tiles == true ? PinnedColumns : 1;
+            var forward = FlowDirection == FlowDirection.RightToLeft ? Key.Left : Key.Right;
+            var step = e.Key switch { Key.Down => row, Key.Up => -row, _ => e.Key == forward ? 1 : -1 };
+            Results.SelectedIndex = Results.SelectedIndex < 0 ? 0 : Math.Clamp(Results.SelectedIndex + step, 0, Results.Items.Count - 1);
             e.Handled = true;
         }
         else if ((Search.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin) && e.Key == Key.Enter
@@ -369,15 +443,18 @@ public partial class StartMenuWindow : Window
         var entry = image.DataContext as Entry;
         image.Source = entry?.Icon;
         if (!image.IsLoaded || entry?.Id is not { } id || image.Source is not null) return;
+        // Loaded at the screen's real pixel size so big tiles stay sharp at 150% and up.
+        var pixels = (int)Math.Ceiling(image.Width * VisualTreeHelper.GetDpi(image).DpiScaleX);
+        var key = $"{id}|{pixels}";
         await IconLoader.WaitAsync();
         try
         {
             if (_closed || !image.IsLoaded || !ReferenceEquals(image.DataContext, entry)) return;
-            if (!Icons.TryGetValue(id, out var icon))
+            if (!Icons.TryGetValue(key, out var icon))
             {
-                icon = await Task.Run(() => NotificationApps.LoadIcon(id, 48, exact: true));
-                if (Icons.Count >= 96) Icons.Clear();
-                Icons[id] = icon;
+                icon = await Task.Run(() => NotificationApps.LoadIcon(id, pixels, exact: true));
+                if (Icons.Count >= 160) Icons.Clear();
+                Icons[key] = icon;
             }
             if (!_closed && ReferenceEquals(image.DataContext, entry)) image.Source = icon;
         }
@@ -402,8 +479,9 @@ public partial class StartMenuWindow : Window
 
     private void OpenPower(Button button)
     {
-        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top, FlowDirection = FlowDirection };
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top, FlowDirection = FlowDirection, FontFamily = FontFamily };
         Add("CcLock", () => LockWorkStation());
+        Add("StartSleep", () => SetSuspendState(false, false, false));
         Add("StartRestart", () => ConfirmPower(true));
         Add("StartShutdown", () => ConfirmPower(false));
         OpenContextMenu(menu, button);
@@ -431,5 +509,38 @@ public partial class StartMenuWindow : Window
         catch (System.ComponentModel.Win32Exception ex) { Trace.TraceWarning("Power command failed: {0}", ex.Message); }
     }
 
+    /// <summary>The signed-in user's display name (or account name) and Windows account picture, read once.</summary>
+    private static readonly Lazy<(string Name, ImageSource? Picture)> CurrentUser = new(() =>
+    {
+        var name = Environment.UserName;
+        var buffer = new System.Text.StringBuilder(256);
+        var size = (uint)buffer.Capacity;
+        if (GetUserNameEx(3 /* NameDisplay */, buffer, ref size) && buffer.Length > 0) name = buffer.ToString();
+        ImageSource? picture = null;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\" + System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value);
+            if ((key?.GetValue("Image192") ?? key?.GetValue("Image96")) is string path && File.Exists(path))
+            {
+                var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                bitmap.BeginInit();
+                bitmap.UriSource = new Uri(path);
+                bitmap.DecodePixelWidth = 96;
+                bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                picture = bitmap;
+            }
+        }
+        catch (Exception ex) { Trace.TraceWarning("Start menu account picture: {0}", ex.Message); }
+        return (name, picture);
+    });
+
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool LockWorkStation();
+    [DllImport("powrprof.dll")] [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool SetSuspendState([MarshalAs(UnmanagedType.U1)] bool hibernate, [MarshalAs(UnmanagedType.U1)] bool force,
+        [MarshalAs(UnmanagedType.U1)] bool wakeupEventsDisabled);
+    [DllImport("secur32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool GetUserNameEx(int format, System.Text.StringBuilder name, ref uint size);
 }

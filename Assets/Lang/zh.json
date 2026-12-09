@@ -397,6 +397,8 @@
  "StartAllApps": "所有应用程序",
  "StartRecent": "最近打开的应用程序",
  "StartRecentButton": "最近",
+ "StartPinned": "已固定",
+ "StartSleep": "睡眠",
  "StartShowRecent": "显示最近打开的应用程序",
  "StartNoResults": "没有结果",
  "StartExplorer": "文件浏览器",

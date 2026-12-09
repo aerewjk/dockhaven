@@ -308,8 +308,11 @@ internal static partial class Checks
         fullStart.UpdateLayout();
         if (fullStart.FlowDirection != FlowDirection.RightToLeft || fullStart.Shortcuts.Items.Count != shortcutLabels.Length ||
             !fullStart.Shortcuts.Items.Cast<StartMenuWindow.Entry>().Select(entry => entry.Name).SequenceEqual(shortcutLabels) ||
-            fullStart.Shortcuts.Items.Cast<StartMenuWindow.Entry>().Any(entry => entry.Glyph is null || !HasText(fullStart.Shortcuts, entry.Name)))
-            throw new InvalidOperationException("Start shortcuts did not show their labeled icons in Arabic RTL.");
+            fullStart.Shortcuts.Items.Cast<StartMenuWindow.Entry>().Any(entry => entry.Glyph is null ||
+                fullStart.Shortcuts.ItemContainerGenerator.ContainerFromItem(entry) is not ContentPresenter cell ||
+                System.Windows.Media.VisualTreeHelper.GetChildrenCount(cell) == 0 ||
+                System.Windows.Media.VisualTreeHelper.GetChild(cell, 0) is not Button { ToolTip: string tip } || tip != entry.Name))
+            throw new InvalidOperationException("Start shortcuts did not show their named icons in Arabic RTL.");
         fullStart.Search.Text = "Control Panel";
         if (fullStart.Results.Items.Cast<StartMenuWindow.Entry>()
                 .FirstOrDefault(entry => entry is { Name: "لوحة التحكم", Glyph: not null }) is not { Target: { } target } controlPanel)

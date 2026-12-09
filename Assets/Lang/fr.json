@@ -397,6 +397,8 @@
  "StartAllApps": "Toutes les applications",
  "StartRecent": "Applications récemment ouvertes",
  "StartRecentButton": "Récent",
+ "StartPinned": "Épinglé",
+ "StartSleep": "Mettre en veille",
  "StartShowRecent": "Afficher les applications récemment ouvertes",
  "StartNoResults": "Aucun résultat",
  "StartExplorer": "Explorateur de fichiers",

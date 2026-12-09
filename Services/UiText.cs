@@ -411,6 +411,8 @@ public sealed partial class UiText : INotifyPropertyChanged
             ["StartAllApps"] = ("Tüm uygulamalar", "All apps"),
             ["StartRecent"] = ("Son açılan uygulamalar", "Recently opened apps"),
             ["StartRecentButton"] = ("Son açılanlar", "Recent"),
+            ["StartPinned"] = ("Sabitlenenler", "Pinned"),
+            ["StartSleep"] = ("Uyku", "Sleep"),
             ["StartShowRecent"] = ("Son açılan uygulamaları göster", "Show recently opened apps"),
             ["StartNoResults"] = ("Sonuç bulunamadı", "No results"),
             ["StartExplorer"] = ("Dosya Gezgini", "File Explorer"),
