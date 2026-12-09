@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
 using Dockhaven.Services;
+using static Dockhaven.Services.WindowsStartKey;
 
 namespace Dockhaven;
 
@@ -31,6 +33,40 @@ internal static partial class Checks
             for (var attempt = 0; attempt < 20 && NativeWindowTracker.IsMinimized(hwnd); attempt++) await Task.Delay(100);
             if (NativeWindowTracker.IsMinimized(hwnd)) throw new InvalidOperationException("A dock click did not bring the elevated Task Manager back.");
             log.WriteLine("PASS Dock clicks minimized and restored the elevated Task Manager.");
+
+            NativeWindowTracker.ToggleActivation(hwnd, path, hwnd);
+            for (var attempt = 0; attempt < 20 && !NativeWindowTracker.IsMinimized(hwnd); attempt++) await Task.Delay(100);
+            if (!NativeWindowTracker.IsMinimized(hwnd)) throw new InvalidOperationException("Task Manager did not minimize for the Alt+Tab check.");
+            var fixture = new Window { Title = "Alt+Tab foreground", Width = 360, Height = 230 };
+            fixture.Show();
+            try
+            {
+                for (var attempt = 0; attempt < 20 && !fixture.IsActive; attempt++)
+                {
+                    fixture.Activate();
+                    await Task.Delay(100);
+                }
+                if (!fixture.IsActive) throw new InvalidOperationException("The elevated Alt+Tab test could not focus its normal window.");
+                using var switcher = new AltTabSwitcher("flip");
+                await Task.Delay(180);
+                var order = AltTabSwitcher.Enumerate();
+                var index = order.FindIndex(entry => entry.Handle == hwnd && entry.Minimized);
+                if (order.Count < 2 || index < 0)
+                {
+                    log.WriteLine("SKIP Elevated Alt+Tab needs Task Manager and another external task-switcher window.");
+                    return;
+                }
+                var keys = new List<Input> { Key(0xA4, test: true) };
+                for (var step = 0; step < (index == 0 ? order.Count : index); step++) keys.Add(Key(0x09, test: true));
+                keys.Add(Key(0x09, KeyUp, test: true));
+                keys.Add(Key(0xA4, KeyUp, test: true));
+                if (Send([.. keys]) != keys.Count) throw new InvalidOperationException("Could not send Alt+Tab for the elevated window.");
+                for (var attempt = 0; attempt < 30 && (N.GetForegroundWindow() != hwnd || N.IsIconic(hwnd)); attempt++) await Task.Delay(100);
+                if (N.GetForegroundWindow() != hwnd || N.IsIconic(hwnd))
+                    throw new InvalidOperationException("Alt+Tab did not restore and activate the minimized elevated Task Manager.");
+                log.WriteLine("PASS SendInput Alt+Tab restored and activated the minimized elevated Task Manager from a normal window.");
+            }
+            finally { fixture.Close(); }
         }
         finally
         {

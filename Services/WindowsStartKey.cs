@@ -9,7 +9,7 @@ internal sealed class WindowsStartKey : IDisposable
     internal const ushort Left = 0x5B, Right = 0x5C;
     internal const uint Extended = 1, KeyUp = 2;
     private const ushort MenuMask = 0xE8;
-    private const uint Marker = 0x5149444B;
+    internal const uint InputMarker = 0x5149444B;
     private readonly Hook _callback;
     private readonly nint _handle;
     private ushort _candidate;
@@ -25,7 +25,7 @@ internal sealed class WindowsStartKey : IDisposable
             if (code == 0)
             {
                 var key = Marshal.PtrToStructure<HookEvent>(data);
-                if (key.Extra != Marker && IsTap((ushort)key.VirtualKey, (key.Flags & 0x80) != 0) && enabled())
+                if (key.Extra != InputMarker && IsTap((ushort)key.VirtualKey, (key.Flags & 0x80) != 0) && enabled())
                 {
                     // Mask the shell's Win tap, then deliver the release so Win never stays held.
                     if (Send([Key(MenuMask), Key(MenuMask, KeyUp), Key((ushort)key.VirtualKey, Extended | KeyUp, key.Scan)]) == 3)
@@ -64,7 +64,7 @@ internal sealed class WindowsStartKey : IDisposable
     }
 
     internal static Input Key(ushort key, uint flags = 0, uint scan = 0, bool test = false) =>
-        new() { Type = 1, Data = new() { Keyboard = new() { VirtualKey = key, Scan = (ushort)scan, Flags = flags, Extra = test ? 0u : Marker } } };
+        new() { Type = 1, Data = new() { Keyboard = new() { VirtualKey = key, Scan = (ushort)scan, Flags = flags, Extra = test ? 0u : InputMarker } } };
 
     internal static uint Send(Input[] input) => SendInput((uint)input.Length, input, Marshal.SizeOf<Input>());
 

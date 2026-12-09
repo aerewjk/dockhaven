@@ -202,6 +202,7 @@ public partial class MainWindow : Window
 
         ApplyDockEdge();
         if (((App)Application.Current).Prefs.ReplaceTaskbar) StartReplacementMode();
+        ApplyAltTab();
     }
 
     private void PositionDock()
@@ -1385,6 +1386,7 @@ public partial class MainWindow : Window
 
     private void WindowTracker_ForegroundWindowChanged(nint windowHandle)
     {
+        _altTab?.UpdateForeground(windowHandle);
         TrackStartMenu(windowHandle);
         ScheduleDesktopCheck();
         // Windows briefly reports "no foreground window" while focus moves; that is not a switch to
@@ -2283,6 +2285,8 @@ public partial class MainWindow : Window
         _preferences.Changed -= Preferences_Changed;
         SystemParameters.StaticPropertyChanged -= SystemParameters_Changed;
         _settingsWindow?.CloseForShutdown();
+        _altTab?.Dispose();
+        _altTab = null;
         _jumpListLoad?.Cancel();
         _jumpListLoad?.Dispose();
         if (_openContextMenu is not null) _openContextMenu.IsOpen = false;

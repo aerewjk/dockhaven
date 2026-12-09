@@ -145,7 +145,7 @@ internal static partial class Checks
         await CheckWeatherAndPrayer(log);
         await CheckExtras(app, log);
         await CheckWindowsStartKey(app, log);
-        await CheckAltTab(log);
+        await CheckAltTab(app, log);
         await CheckElevatedWindow(log);
         app.Change(() => app.Prefs.Arabic = false);
         await CheckGenie(app, log);

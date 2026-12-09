@@ -192,7 +192,8 @@
                             <Border Style="{StaticResource SettingsRow}"><DockPanel>
                                 <CheckBox x:Name="AltTabToggle" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"
                                           AutomationProperties.Name="{local:Loc AltTabSetting}" AutomationProperties.HelpText="{local:Loc AltTabSettingHelp}" />
-                                <ComboBox x:Name="AltTabStyleBox" DockPanel.Dock="Right" Width="130" Margin="0,0,14,0" SelectedIndex="0">
+                                <ComboBox x:Name="AltTabStyleBox" DockPanel.Dock="Right" Width="130" Margin="0,0,14,0" SelectedIndex="0"
+                                          SelectionChanged="PreferenceEdited">
                                     <ComboBoxItem Tag="flip" Content="Flip 3D" />
                                     <ComboBoxItem Tag="cover" Content="Cover Flow" />
                                     <ComboBoxItem Tag="carousel" Content="Carousel" />
