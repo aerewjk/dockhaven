@@ -23,6 +23,11 @@ internal static partial class Checks
             Expect(combo.AdvancedDock && combo.ReplaceTaskbar, "taskbar replacement forces the full dock");
             log.WriteLine("PASS Replace-the-taskbar always starts the full dock (a saved compact dock with replacement on is corrected).");
 
+            // ---- Eject USB shows only while a drive is connected, and the user's "off" in Settings always wins
+            Expect(UsbStorage.ShowEject(true, 1) && UsbStorage.ShowEject(true, 3) && !UsbStorage.ShowEject(true, 0)
+                && !UsbStorage.ShowEject(false, 1) && !UsbStorage.ShowEject(false, 0), "Eject USB visibility rule");
+            log.WriteLine("PASS Eject USB shows only when it is turned on and a USB drive is connected.");
+
             // ---- the frost only where it fits: dark Glass look; light themes and other styles keep their own materials
             var (savedTheme, savedStyle) = (ThemeManager.CurrentTheme, ThemeManager.CurrentStyle);
             try

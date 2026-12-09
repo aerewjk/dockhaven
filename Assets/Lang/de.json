@@ -9,7 +9,7 @@
  "LiveDockGlass": "Live-Dock-Glas",
  "LiveDockGlassHelp": "Verwischt, was sich im Glass-Design hinter dem Dock befindet. Während es aktiv ist, wird bei Windows-Bildschirmaufnahmen das Dock weggelassen. Im Low-Memory-Modus deaktiviert.",
  "Widget_usbeject": "USB sicher auswerfen",
- "WidgetDescription_usbeject": "Wählen Sie ein austauschbares USB-Speichergerät aus, um es sicher auszuwerfen.",
+ "WidgetDescription_usbeject": "Wählen Sie ein austauschbares USB-Speichergerät aus, um es sicher auszuwerfen. Wird angezeigt, wenn ein USB-Laufwerk angeschlossen ist.",
  "UsbEjectFailed": "Windows konnte dieses Laufwerk nicht auswerfen. Schließen Sie damit Dateien und Apps und versuchen Sie es erneut.",
  "UsbEjected": "Sie können dieses Laufwerk bedenkenlos ausstecken.",
  "UsbNoDrives": "Kein austauschbarer USB-Speicher gefunden",

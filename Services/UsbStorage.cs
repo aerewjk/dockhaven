@@ -1,12 +1,76 @@
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Threading;
 
 namespace Dockhaven.Services;
 
 internal static class UsbStorage
 {
     internal sealed record Drive(string Label, string InstanceId);
+
+    private static readonly object Gate = new();
+    private static ManagementEventWatcher? _watcher;
+    private static Dispatcher? _dispatcher;
+
+    /// <summary>Removable USB drives connected right now; kept current on plug, unplug and eject.</summary>
+    internal static int Count { get; private set; }
+
+    /// <summary>Raised on the UI thread when <see cref="Count"/> changes.</summary>
+    internal static event EventHandler? CountChanged;
+
+    /// <summary>The eject tile shows only while a drive is connected, and never when the user turned it off.</summary>
+    internal static bool ShowEject(bool enabled, int count) => enabled && count > 0;
+
+    /// <summary>Listens for volumes arriving and leaving (Windows pushes these; nothing polls).</summary>
+    internal static void StartWatching(Dispatcher dispatcher)
+    {
+        if (_watcher is not null) return;
+        _dispatcher = dispatcher;
+        _watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_VolumeChangeEvent WHERE EventType = 2 OR EventType = 3"));
+        _watcher.EventArrived += (_, _) =>
+        {
+            Refresh();
+            // The disk can outlive its volume by a moment after an unplug; look once more.
+            _ = Task.Delay(1000).ContinueWith(_ => Refresh(), TaskScheduler.Default);
+        };
+        try { _watcher.Start(); }
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
+        {
+            AppLog.Write($"USB storage watcher: {ex.Message}");
+        }
+        Refresh();
+    }
+
+    internal static void StopWatching()
+    {
+        try { _watcher?.Stop(); }
+        catch (Exception ex) when (ex is ManagementException or COMException) { }
+        _watcher?.Dispose();
+        _watcher = null;
+    }
+
+    /// <summary>Counts the drives again in the background and tells the UI if the number changed.</summary>
+    internal static void Refresh() => Task.Run(() =>
+    {
+        // One count at a time, posted in order, so a slow older count never overwrites a newer one.
+        lock (Gate)
+        {
+            int count;
+            try { count = Read().Count; }
+            catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
+            {
+                AppLog.Write($"USB storage count: {ex.Message}");
+                return;
+            }
+            _dispatcher?.BeginInvoke(() =>
+            {
+                if (count == Count) return;
+                Count = count;
+                CountChanged?.Invoke(null, EventArgs.Empty);
+            });
+        }
+    });
 
     internal static IReadOnlyList<Drive> Read()
     {

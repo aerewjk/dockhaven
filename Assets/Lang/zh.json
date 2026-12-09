@@ -9,7 +9,7 @@
  "LiveDockGlass": "现场码头玻璃",
  "LiveDockGlassHelp": "模糊 Glass 主题中码头后面的内容。当活动时，Windows 屏幕截图会忽略扩展坞。在低内存模式下禁用。",
  "Widget_usbeject": "安全弹出 USB",
- "WidgetDescription_usbeject": "选择可移动 USB 存储设备以将其安全弹出。",
+ "WidgetDescription_usbeject": "选择可移动 USB 存储设备以将其安全弹出。连接 USB 驱动器时显示。",
  "UsbEjectFailed": "Windows 无法弹出该驱动器。关闭使用它的文件和应用程序，然后重试。",
  "UsbEjected": "您可以安全地拔下该驱动器。",
  "UsbNoDrives": "找不到可移动 USB 存储设备",

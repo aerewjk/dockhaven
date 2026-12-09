@@ -9,7 +9,7 @@
  "LiveDockGlass": "Verre de quai dynamique",
  "LiveDockGlassHelp": "Brouille ce qui se trouve derrière le dock dans le thème Glass. Lorsqu'elles sont actives, les captures d'écran Windows omettent le dock. Désactivé en mode mémoire faible.",
  "Widget_usbeject": "Éjectez l'USB en toute sécurité",
- "WidgetDescription_usbeject": "Sélectionnez un périphérique de stockage USB amovible pour l'éjecter en toute sécurité.",
+ "WidgetDescription_usbeject": "Sélectionnez un périphérique de stockage USB amovible pour l'éjecter en toute sécurité. Affiché lorsqu’une clé USB est connectée.",
  "UsbEjectFailed": "Windows n'a pas pu éjecter ce lecteur. Fermez les fichiers et les applications qui l'utilisent et réessayez.",
  "UsbEjected": "Vous pouvez débrancher ce lecteur en toute sécurité.",
  "UsbNoDrives": "Aucun stockage USB amovible trouvé",

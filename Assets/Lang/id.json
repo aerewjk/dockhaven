@@ -9,7 +9,7 @@
  "LiveDockGlass": "Kaca dok langsung",
  "LiveDockGlassHelp": "Mengaburkan apa yang ada di balik dok pada tema Kaca. Saat aktif, tangkapan layar Windows menghilangkan dok. Dinonaktifkan dalam mode memori rendah.",
  "Widget_usbeject": "Keluarkan USB dengan aman",
- "WidgetDescription_usbeject": "Pilih perangkat penyimpanan USB yang dapat dilepas untuk mengeluarkannya dengan aman.",
+ "WidgetDescription_usbeject": "Pilih perangkat penyimpanan USB yang dapat dilepas untuk mengeluarkannya dengan aman. Ditampilkan saat drive USB terhubung.",
  "UsbEjectFailed": "Windows tidak dapat mengeluarkan drive ini. Tutup file dan aplikasi yang menggunakannya dan coba lagi.",
  "UsbEjected": "Anda dapat mencabut drive ini dengan aman.",
  "UsbNoDrives": "Tidak ditemukan penyimpanan USB yang dapat dilepas",

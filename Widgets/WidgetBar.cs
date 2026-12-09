@@ -147,6 +147,7 @@ public sealed class WidgetBar : StackPanel, IDisposable
                 profile.ToggleEditing = () => SetEditing(!IsEditing);
             }
         }
+        UsbStorage.CountChanged += UsbCountChanged;
         SizeChanged += (_, e) =>
         {
             if (_expanding.Count > 0) return; // a tile opening out: the dock keeps its width meanwhile
@@ -184,10 +185,19 @@ public sealed class WidgetBar : StackPanel, IDisposable
         EditingChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The enabled widgets that show right now: Eject USB only while a USB drive is connected.</summary>
+    private static IEnumerable<string> Shown(WidgetSettings settings) => settings.VisibleWidgets
+        .Where(id => id != WidgetIds.UsbEject || UsbStorage.ShowEject(settings.IsVisible(id), UsbStorage.Count));
+
+    private void UsbCountChanged(object? sender, EventArgs e)
+    {
+        if (_settings.IsVisible(WidgetIds.UsbEject)) Apply(_settings);
+    }
+
     public void Apply(WidgetSettings settings)
     {
         _settings = settings;
-        var visible = settings.VisibleWidgets.ToList();
+        var visible = Shown(settings).ToList();
         var signature = string.Join(",", visible) + (IsEditing ? "|edit" : "");
         if (signature != _signature)
         {
@@ -242,7 +252,7 @@ public sealed class WidgetBar : StackPanel, IDisposable
     internal void FitDock(double width)
     {
         if (IsEditing || _signature.Length == 0) return;
-        var visible = _settings.VisibleWidgets.Select(id => _widgets[id]).ToArray();
+        var visible = Shown(_settings).Select(id => _widgets[id]).ToArray();
         var hidden = new HashSet<string>();
         var sizes = new Dictionary<string, double>();
         foreach (var widget in visible)
@@ -313,7 +323,7 @@ public sealed class WidgetBar : StackPanel, IDisposable
     private void Move(string id, int delta)
     {
         var order = _settings.EffectiveOrder.ToList();
-        var visible = _settings.VisibleWidgets.ToList();
+        var visible = Shown(_settings).ToList();
         var position = visible.IndexOf(id);
         var target = position + delta;
         if (position < 0 || target < 0 || target >= visible.Count) return;
@@ -377,6 +387,7 @@ public sealed class WidgetBar : StackPanel, IDisposable
 
     public void Dispose()
     {
+        UsbStorage.CountChanged -= UsbCountChanged;
         foreach (var widget in _widgets.Values) widget.Dispose();
     }
 }

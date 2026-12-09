@@ -59,6 +59,14 @@ internal sealed partial class DockWindow
         DockUtilities.AddTo(menu, _app, this);
         Add(menu, _app.T("Pin an app or shortcut…", "تثبيت تطبيق أو اختصار…"), PickPin);
         Add(menu, "أوقات الصلاة", () => Prayer.Show(_app));
+        // Only while a removable USB drive is connected (kept current by device-change events).
+        if (UsbStorage.Count > 0) menu.Items.Add(EjectMenu());
+        menu.Items.Add(new Separator());
+        Add(menu, _app.T("Exit Dockhaven", "إنهاء Dockhaven"), _app.ExitDock);
+    }
+
+    private MenuItem EjectMenu()
+    {
         var usb = new MenuItem { Header = _app.T("Safely eject USB", "إخراج USB بأمان") };
         usb.Items.Add(new MenuItem { Header = "…" });
         usb.SubmenuOpened += async (_, _) =>
@@ -78,6 +86,7 @@ internal sealed partial class DockWindow
                 Add(usb, drive.Label, async () =>
                 {
                     var success = await Task.Run(() => UsbStorage.Eject(drive));
+                    if (success) UsbStorage.Refresh();
                     MessageBox.Show(success ? _app.T("You can safely remove this drive.", "يمكنك إزالة محرك الأقراص بأمان.") :
                         _app.T("Windows could not eject the drive. Close files and apps using it, then try again.",
                             "تعذّر إخراج محرك الأقراص. أغلق الملفات والتطبيقات التي تستخدمه وحاول مجددًا."), "Dockhaven");
@@ -85,9 +94,7 @@ internal sealed partial class DockWindow
             if (drives.Count == 0)
                 usb.Items.Add(new MenuItem { Header = _app.T("No removable USB drives", "لا توجد محركات USB قابلة للإزالة"), IsEnabled = false });
         };
-        menu.Items.Add(usb);
-        menu.Items.Add(new Separator());
-        Add(menu, _app.T("Exit Dockhaven", "إنهاء Dockhaven"), _app.ExitDock);
+        return usb;
     }
 
     private void SaveProfile(Edge edge, int size, bool? pinsOnly = null) => _app.Change(() =>

@@ -316,7 +316,7 @@ public sealed partial class UiText
         ["Widget_desktops"] = "أسطح المكتب الافتراضية",
         ["WidgetDescription_desktops"] = "بدّل بين أسطح المكتب الافتراضية في ويندوز.",
         ["Widget_usbeject"] = "إخراج USB بأمان",
-        ["WidgetDescription_usbeject"] = "اختر وحدة تخزين USB قابلة للإزالة لإخراجها بأمان.",
+        ["WidgetDescription_usbeject"] = "اختر وحدة تخزين USB قابلة للإزالة لإخراجها بأمان. يظهر عند توصيل وحدة تخزين USB.",
         ["AppGridSearch"] = "ابحث عن تطبيق",
         ["StartMenuChoice"] = "قائمة ابدأ",
         ["StartWindows"] = "قائمة ابدأ في ويندوز",

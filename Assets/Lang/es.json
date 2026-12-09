@@ -9,7 +9,7 @@
  "LiveDockGlass": "Vidrio de muelle vivo",
  "LiveDockGlassHelp": "Difumina lo que hay detrás del muelle en el tema Glass. Mientras están activas, las capturas de pantalla de Windows omiten la base. Deshabilitado en modo de poca memoria.",
  "Widget_usbeject": "Expulsar USB de forma segura",
- "WidgetDescription_usbeject": "Seleccione un dispositivo de almacenamiento USB extraíble para expulsarlo de forma segura.",
+ "WidgetDescription_usbeject": "Seleccione un dispositivo de almacenamiento USB extraíble para expulsarlo de forma segura. Se muestra cuando hay una unidad USB conectada.",
  "UsbEjectFailed": "Windows no pudo expulsar esta unidad. Cierra los archivos y aplicaciones que lo utilizan y vuelve a intentarlo.",
  "UsbEjected": "Puede desconectar esta unidad de forma segura.",
  "UsbNoDrives": "No se encontró ningún almacenamiento USB extraíble",

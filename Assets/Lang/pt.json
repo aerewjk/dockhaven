@@ -9,7 +9,7 @@
  "LiveDockGlass": "Vidro de doca ao vivo",
  "LiveDockGlassHelp": "Desfoca o que está por trás do dock no tema Glass. Enquanto ativas, as capturas de tela do Windows omitem o dock. Desativado no modo de pouca memória.",
  "Widget_usbeject": "Ejetar USB com segurança",
- "WidgetDescription_usbeject": "Selecione um dispositivo de armazenamento USB removível para ejetá-lo com segurança.",
+ "WidgetDescription_usbeject": "Selecione um dispositivo de armazenamento USB removível para ejetá-lo com segurança. Exibido quando uma unidade USB está conectada.",
  "UsbEjectFailed": "O Windows não conseguiu ejetar esta unidade. Feche os arquivos e aplicativos que o utilizam e tente novamente.",
  "UsbEjected": "Você pode desconectar esta unidade com segurança.",
  "UsbNoDrives": "Nenhum armazenamento USB removível encontrado",

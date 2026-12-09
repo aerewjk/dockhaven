@@ -161,6 +161,7 @@ public partial class App : Application
         SyncDisplays();
         ApplyOptions();
         MemorySaver.Start(Dispatcher);
+        UsbStorage.StartWatching(Dispatcher);
         if (!Smoke)
         {
             _reminder = new PrayerReminder(this);
@@ -353,6 +354,7 @@ public partial class App : Application
         _caption?.Dispose();
         _genie.Dispose();
         Internet.Dispose();
+        UsbStorage.StopWatching();
         StopCompactNotifications();
         if (!Smoke) Services.Notifications.NotificationFeed.Shared.Dispose();
         Placement?.Dispose();

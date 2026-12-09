@@ -41,6 +41,7 @@ internal sealed class UsbEjectWidget : DockWidget
                 item.Click += async (_, _) =>
                 {
                     var ejected = await Task.Run(() => UsbStorage.Eject(drive));
+                    if (ejected) UsbStorage.Refresh();
                     MessageBox.Show(UiText.Get(ejected ? "UsbEjected" : "UsbEjectFailed"), drive.Label,
                         MessageBoxButton.OK, ejected ? MessageBoxImage.Information : MessageBoxImage.Warning);
                 };

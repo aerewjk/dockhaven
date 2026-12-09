@@ -15,7 +15,7 @@ public sealed partial class UiText : INotifyPropertyChanged
             ["LiveDockGlass"] = ("Canlı cam", "Live dock glass"),
             ["LiveDockGlassHelp"] = ("Cam temasında dock arkasındaki ekranı yumuşatır. Etkin olduğunda Windows ekran yakalamalarında dock görünmez. Düşük bellek modunda kapalıdır.", "Blurs what is behind the dock in the Glass theme. While active, Windows screen captures omit the dock. Disabled in low-memory mode."),
             ["Widget_usbeject"] = ("USB aygıtını çıkar", "Safely eject USB"),
-            ["WidgetDescription_usbeject"] = ("Çıkarılabilir USB depolama aygıtlarını listeler.", "Select a removable USB storage device to eject it safely."),
+            ["WidgetDescription_usbeject"] = ("Çıkarılabilir USB depolama aygıtlarını listeler. USB sürücü takılıyken görünür.", "Select a removable USB storage device to eject it safely. Shown when a USB drive is connected."),
             ["UsbEjectFailed"] = ("Windows aygıtı çıkaramadı. Aygıtı kullanan dosyaları ve uygulamaları kapatıp tekrar deneyin.", "Windows could not eject this drive. Close files and apps using it and try again."),
             ["UsbEjected"] = ("Aygıtı güvenle çıkarabilirsiniz.", "You can safely unplug this drive."),
             ["UsbNoDrives"] = ("Çıkarılabilir USB depolama aygıtı yok", "No removable USB storage found"),
