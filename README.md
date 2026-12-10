@@ -29,6 +29,7 @@ Dockhaven replaces the Windows taskbar with a polished, macOS-style dock and put
 - Can replace the Windows taskbar, keeps maximized windows above it, and scales the whole dock to fit the screen.
 - A movable **Running apps** section keeps your pinned icons where you put them.
 - Frosted-glass look over a still or **live (video) wallpaper**, light and dark themes, and a realistic effects layer (rain, snow, stars, fireflies, fireworks, confetti).
+- Live wallpaper and decorative effects pause while a fullscreen app is in front and resume when you leave it.
 
 ### Widgets
 Media player with synced lyrics, weather, clock and world clocks, battery, CPU / RAM / VRAM, volume and per-app volume, quick controls, calendar, to-do, notes, clipboard history with OCR, timers, file shelf, virtual desktops, notification centre and more. **Network Drives** lists mapped network drives. **Eject USB** appears when the widget is enabled and Dockhaven detects an ejectable USB drive. Widgets live in the dock or a top bar.
@@ -36,8 +37,14 @@ Media player with synced lyrics, weather, clock and world clocks, battery, CPU /
 ### Start launcher
 The taller launcher gives you a pinned-app grid, app search, quick shortcuts and a recent-apps view you can enable in Settings.
 
-### 3D Alt+Tab switcher
-Replace Alt+Tab with a 3D window switcher in **Flip 3D**, **Cover Flow** or **Carousel** style. It lists switchable app windows, including minimized windows, and uses higher-resolution previews where Windows provides them. A quick tap jumps to the previous window. Use the arrow keys, Tab, mouse wheel or clicks to navigate, and Esc to cancel.
+**Quick Search** (`Alt+Shift+Space`) finds apps, files and Windows actions such as Device Manager, Bluetooth and Display settings. It also handles calculations.
+
+### Files preview
+
+Select a file in Dockhaven Files and press Space to preview supported images, plain text, the first page of a PDF, or audio and video. Use the arrow keys to move between files and Esc to close the preview. Media playback starts when you select **Play**.
+
+### Alt+Tab switcher
+Choose **Flip 3D**, **Cover Flow**, **Carousel**, or **Grid overview** in Alt+Tab settings. The switcher lists eligible windows, including minimized windows, and uses higher-resolution previews where Windows provides them. A quick tap jumps to the previous window. Use the arrow keys, Tab, mouse wheel or clicks to navigate, and Esc to cancel.
 
 <p align="center">
   <img src="docs/images/switcher-flip.png" alt="Flip 3D" width="31%" />
@@ -66,14 +73,7 @@ Shia (Ja'fari / Leva Institute Qum, University of Tehran) and Sunni (Muslim Worl
 
 ## Install
 
-Every release ships two editions with the same features:
-
-| Edition | File | For |
-| --- | --- | --- |
-| **Installer** | `Dockhaven-Setup-<version>.exe` | Everyone. Installs for your user account (no administrator needed), adds Start menu shortcuts and an uninstaller, can start with Windows. |
-| **Portable** | `Dockhaven.exe` + `Dockhaven.Recovery.exe` | Run from any folder. Keep both files together and rename the second to `Dockhaven Recovery.exe` (GitHub replaces spaces with dots in file names). |
-
-Download them from the [Releases page](https://github.com/tigrisloop/dockhaven/releases/latest). Both are self-contained, so there is nothing else to install.
+Download the self-contained installer from the [Releases page](https://github.com/tigrisloop/dockhaven/releases/latest). It installs for your Windows user account, adds Start menu shortcuts and an uninstaller, and can start with Windows.
 
 **Requirements:** Windows 11, 64-bit.
 
@@ -83,7 +83,7 @@ On a fresh profile the installer offers to replace the Windows taskbar. You can 
 
 ### Updates
 
-Dockhaven checks GitHub for a newer release after it starts (and from **Settings → About Dockhaven → Check for updates**). Installed copies ask before downloading, verify the file's SHA-256, then close and run the new installer. Portable copies open the new download. Nothing is installed without your approval.
+Installed copies check GitHub for a newer release after startup and from **Settings → About Dockhaven → Check for updates**. Dockhaven asks before downloading, verifies the installer's SHA-256, then closes and runs it. Update a locally built portable copy by replacing its files while Dockhaven is closed.
 
 ## Build from source
 
@@ -98,7 +98,7 @@ dotnet publish -c Release -p:PublishProfile=WindowsLightweight # needs the .NET 
 Build the installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 
 ```powershell
-ISCC.exe /DAppVersion=1.0.0 "/DSourceDir=<publish folder>" "/DOutDir=<output folder>" installer\Dockhaven.iss
+ISCC.exe /DAppVersion=1.0.9 "/DSourceDir=<publish folder>" "/DOutDir=<output folder>" installer\Dockhaven.iss
 ```
 
 ### Tests
@@ -120,7 +120,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The [release workflow](.github/workflows/release.yml) builds the installer and portable executables, runs the updater checks, embeds the repository address and publishes the assets.
+The [release workflow](.github/workflows/release.yml) compiles the installer from the self-contained build, runs the updater checks, and uploads the installer to GitHub Releases. For a local portable copy, keep `Dockhaven.exe` and `Dockhaven Recovery.exe` together from the same build.
 
 ## Privacy and security
 

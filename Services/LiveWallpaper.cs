@@ -15,7 +15,8 @@ namespace Dockhaven.Services;
 /// desktop window (under every other window, clicks go through it). The video plays in the browser engine that comes
 /// with Windows (WebView2): Windows' own WPF video player showed black on PCs with two graphics chips. It pauses while
 /// the screen is locked or while the PC runs on battery
-/// (or the battery saver is on). Main screen only. The desktop icons stand under the video, so they are not shown while it plays.
+/// (or the battery saver is on), or while a fullscreen app is in front. Main screen only. The desktop icons
+/// stand under the video, so they are not shown while it plays.
 /// </summary>
 internal static class LiveWallpaper
 {
@@ -25,10 +26,17 @@ internal static class LiveWallpaper
     private static WebView2? _view;
     private static DispatcherTimer? _watch;
     private static nint _handle;
-    private static bool _playing = true, _locked, _ready;
+    private static bool _playing, _locked, _ready, _fullScreenPaused;
     private static string? _path;
 
     public static bool Active => _window is not null;
+
+    public static void SetFullScreenPaused(bool paused)
+    {
+        if (_fullScreenPaused == paused) return;
+        _fullScreenPaused = paused;
+        Update();
+    }
 
     /// <summary>The desktop window lies below the video window (so the video is seen, and above the desktop only).</summary>
     public static bool Attached
@@ -57,7 +65,7 @@ internal static class LiveWallpaper
     {
         _path = path;
         _ready = false;
-        _playing = true;
+        _playing = false;
         _view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.Black };
         _window = new Window
         {
@@ -99,15 +107,21 @@ internal static class LiveWallpaper
             core.SetVirtualHostNameToFolderMapping(Host, Path.GetDirectoryName(path)!, CoreWebView2HostResourceAccessKind.Allow);
             core.WebMessageReceived += (_, e) =>
             {
+                if (!ReferenceEquals(view, _view)) return;
                 AppLog.Write("Live wallpaper: the video could not be played (" + e.TryGetWebMessageAsString() + ")");
                 Stop();
+            };
+            core.DOMContentLoaded += (_, _) =>
+            {
+                if (!ReferenceEquals(view, _view)) return;
+                _ready = true;
+                Update();
             };
             var source = $"https://{Host}/{Uri.EscapeDataString(Path.GetFileName(path))}";
             view.NavigateToString("<!doctype html><meta charset=\"utf-8\"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden;pointer-events:none}"
                 + "video{width:100%;height:100%;object-fit:cover}</style>"
-                + $"<video id=\"v\" src=\"{WebUtility.HtmlEncode(source)}\" autoplay loop muted playsinline disablepictureinpicture></video>"
+                + $"<video id=\"v\" src=\"{WebUtility.HtmlEncode(source)}\" loop muted playsinline disablepictureinpicture></video>"
                 + "<script>v.onerror=()=>chrome.webview.postMessage('error '+(v.error?v.error.code:''))</script>");
-            _ready = true;
             AppLog.Write("Live wallpaper: started");
         }
         catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or InvalidOperationException or IOException)
@@ -154,10 +168,10 @@ internal static class LiveWallpaper
         if (_window is null) return;
         if (!Attached) Place(); // clicking the desktop or Explorer restarting can lift the desktop window above it
         if (!_ready || _view?.CoreWebView2 is null) return;
-        var play = !PowerSaver.Active && !PowerSaver.OnBattery && !_locked;
+        var play = !PowerSaver.Active && !PowerSaver.OnBattery && !_locked && !_fullScreenPaused;
         if (play == _playing) return;
         _playing = play;
-        AppLog.Write($"Live wallpaper: {(play ? "playing" : "paused")} (battery saver {PowerSaver.Active}, on battery {PowerSaver.OnBattery}, locked {_locked})");
+        AppLog.Write($"Live wallpaper: {(play ? "playing" : "paused")} (battery saver {PowerSaver.Active}, on battery {PowerSaver.OnBattery}, locked {_locked}, fullscreen {_fullScreenPaused})");
         _ = _view.CoreWebView2.ExecuteScriptAsync(play ? "v.play()" : "v.pause()");
     }
 

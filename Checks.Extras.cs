@@ -10,9 +10,21 @@ namespace Dockhaven;
 
 internal static partial class Checks
 {
+    private static void CheckFullScreenDecorations()
+    {
+        var monitor = new System.Windows.Int32Rect(-1920, -120, 1920, 1080);
+        var work = new System.Windows.Int32Rect(-1880, -120, 1880, 1080);
+        Expect(NativeWindowTracker.CoversFullScreen(monitor, monitor, work), "fullscreen fills a monitor left of the primary display");
+        Expect(!NativeWindowTracker.CoversFullScreen(work, monitor, work), "a window filling only the work area is not fullscreen");
+        Expect(NativeWindowTracker.CoversFullScreen(monitor, monitor, monitor), "fullscreen works when the taskbar is auto-hidden");
+        Expect(!NativeWindowTracker.CoversFullScreen(new(0, 0, 1920, 1080), monitor, work), "a window on another monitor does not fill this monitor");
+        Expect(!NativeWindowTracker.IsExternalFullScreen(0), "no foreground window is not a fullscreen app");
+    }
+
     /// <summary>Time and date in English and Arabic, Hijri, Qibla, prayer reminders, backup, notification clearing, key saving, low-memory trim.</summary>
     private static async Task CheckExtras(App app, TextWriter log)
     {
+        CheckFullScreenDecorations();
         var evening = new DateTime(2026, 12, 2, 17, 3, 9);
         var saved = (TimeFormat.Use12, TimeFormat.DateStyle, TimeFormat.AlwaysSeconds, TimeFormat.ArabicOverride);
         try

@@ -30,6 +30,12 @@ public partial class App
                 : MessageBox.Show(message, "Dockhaven", buttons, MessageBoxImage.None, defaultResult);
         }
 
+        if (!ReleaseUpdate.IsInstalled())
+        {
+            if (owner is not null) Show(T("Update this portable copy with the matching local release files.",
+                "حدّث هذه النسخة المحمولة باستخدام ملفات الإصدار المحلي المطابقة."));
+            return;
+        }
         if (!ReleaseUpdate.IsRepository(ReleaseUpdate.Repository))
         {
             Show(T("This build has no update feed. Install a Dockhaven release from GitHub to receive updates.",
@@ -54,27 +60,17 @@ public partial class App
                     "أعد فتح Dockhaven دون صلاحيات المسؤول للتحقق من التحديثات."));
                 return;
             }
-            var installed = ReleaseUpdate.IsInstalled();
-            var update = await ReleaseUpdate.CheckAsync(ReleaseUpdate.Repository!, Version.Parse(AboutWindow.Version), installed);
+            var update = await ReleaseUpdate.CheckAsync(ReleaseUpdate.Repository!, Version.Parse(AboutWindow.Version), installed: true);
             if (_exiting) return;
             if (update is null)
             {
                 if (owner is not null) Show(T("Dockhaven is up to date.", "لديك أحدث إصدار من Dockhaven."));
                 return;
             }
-            var prompt = installed
-                ? T($"Dockhaven {update.Version} is available. Download it and restart Dockhaven to install?",
-                    $"يتوفر Dockhaven {update.Version}. هل تريد تنزيله وإعادة تشغيل Dockhaven لتثبيته؟")
-                : T($"Dockhaven {update.Version} is available. Open the portable download?",
-                    $"يتوفر Dockhaven {update.Version}. هل تريد فتح رابط التنزيل للنسخة المحمولة؟");
+            var prompt = T($"Dockhaven {update.Version} is available. Download it and restart Dockhaven to install?",
+                $"يتوفر Dockhaven {update.Version}. هل تريد تنزيله وإعادة تشغيل Dockhaven لتثبيته؟");
             if (Show(prompt, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             approved = true;
-            if (!installed)
-            {
-                Process.Start(new ProcessStartInfo(update.Download.AbsoluteUri) { UseShellExecute = true })?.Dispose();
-                return;
-            }
-
             var folder = Path.Combine(DataDirectory, "updates");
             partial = Path.Combine(folder, $"download-{Guid.NewGuid():N}.tmp");
             await update.DownloadAsync(partial);

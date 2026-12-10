@@ -10,6 +10,16 @@ public partial class MainWindow
 {
     private IReadOnlyDictionary<string, string>? _appliedCustomIcons;
     private bool _currentDesktopOnly = true;
+    private bool _fullScreenDecorationsPaused;
+
+    private void SetFullScreenDecorationsPaused(bool paused)
+    {
+        if (_fullScreenDecorationsPaused == paused) return;
+        _fullScreenDecorationsPaused = paused;
+        LiveWallpaper.SetFullScreenPaused(paused);
+        ApplyDockEffects();
+        if (_dockGlassHooked) RefreshDockGlass();
+    }
 
     private void ApplyDockEffects() => ApplyDockEffects(SystemParameters.ClientAreaAnimation);
 
@@ -17,7 +27,7 @@ public partial class MainWindow
     {
         var settings = _preferences.Current;
         DockEffects.SetKind(settings.DockEffect, settings.Animate
-            && windowsAnimations && _autoHideController?.IsHidden != true);
+            && windowsAnimations && !_fullScreenDecorationsPaused && _autoHideController?.IsHidden != true);
     }
 
     private void SystemParameters_Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

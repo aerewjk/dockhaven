@@ -1,4 +1,6 @@
 {
+ "AltTabStyle": "Estilo Alt+Tab",
+ "AltTabGrid": "Vista em grade",
  "RunningAppsSection": "Seção de aplicativos em execução",
  "RunningAppsAfterPins": "Depois dos aplicativos fixados",
  "RunningAppsBeforePins": "Antes dos aplicativos fixados",
@@ -724,7 +726,7 @@
  "PhoneToPc": "Enviar para o computador",
  "PhonePick": "Escolha os arquivos…",
  "LiveWallpaper": "Papel de parede animado",
- "LiveWallpaperHelp": "Reproduz um vídeo em loop sem som na área de trabalho (os ícones da área de trabalho ficam ocultos durante a reprodução). Ele continua reproduzindo atrás de aplicativos e pausa na bateria, na economia de bateria ou quando a tela está bloqueada.",
+ "LiveWallpaperHelp": "Reproduz um vídeo em loop sem som na área de trabalho (os ícones ficam ocultos durante a reprodução). A reprodução pausa quando um aplicativo em tela cheia está em primeiro plano, quando o dispositivo usa a bateria, quando a economia de bateria está ativa ou quando a tela está bloqueada.",
  "LiveWallpaperChoose": "Escolha o vídeo…",
  "LiveWallpaperNone": "Nenhum vídeo escolhido",
  "LiveWallpaperFilter": "Vídeos",

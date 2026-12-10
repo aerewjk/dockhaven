@@ -1,4 +1,6 @@
 {
+ "AltTabStyle": "Alt+Tab-Stil",
+ "AltTabGrid": "Rasterübersicht",
  "RunningAppsSection": "Bereich für laufende Apps",
  "RunningAppsAfterPins": "Nach angehefteten Apps",
  "RunningAppsBeforePins": "Vor angehefteten Apps",
@@ -724,7 +726,7 @@
  "PhoneToPc": "An den PC senden",
  "PhonePick": "Dateien auswählen…",
  "LiveWallpaper": "Live-Wallpaper",
- "LiveWallpaperHelp": "Spielt ein stummgeschaltetes Video in Endlosschleife auf dem Desktop ab (Desktopsymbole werden während der Wiedergabe ausgeblendet). Die Wiedergabe läuft hinter Apps weiter und pausiert im Akkubetrieb, im Energiesparmodus oder wenn der Bildschirm gesperrt ist.",
+ "LiveWallpaperHelp": "Spielt ein stummgeschaltetes Video in Endlosschleife auf dem Desktop ab (Desktopsymbole werden während der Wiedergabe ausgeblendet). Die Wiedergabe pausiert, wenn eine Vollbild-App im Vordergrund ist, im Akkubetrieb, im Energiesparmodus oder bei gesperrtem Bildschirm.",
  "LiveWallpaperChoose": "Video auswählen…",
  "LiveWallpaperNone": "Kein Video ausgewählt",
  "LiveWallpaperFilter": "Videos",

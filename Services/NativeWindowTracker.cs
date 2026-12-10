@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
 using System.Windows.Threading;
 using Dockhaven.Models;
 
@@ -12,7 +13,10 @@ public sealed class NativeWindowTracker : IDisposable
     private const uint EventObjectDestroy = 0x8001;
     private const uint EventObjectShow = 0x8002;
     private const uint EventObjectHide = 0x8003;
+    private const uint EventObjectStateChange = 0x800A;
+    private const uint EventObjectLocationChange = 0x800B;
     private const uint EventObjectNameChange = 0x800C;
+    private const uint EventSystemMinimizeStart = 0x0016;
     private const uint EventSystemMinimizeEnd = 0x0017;
     private const uint EventSystemAlert = 0x0002;
     private const uint EventSystemForeground = 0x0003;
@@ -49,10 +53,14 @@ public sealed class NativeWindowTracker : IDisposable
     private nint _nameChangeHook;
     private nint _systemEventHook;
     private nint _minimizeHook;
+    private nint _locationHook;
     private nint _excludedWindow;
     private int _refreshQueued;
     private int _urgentRefresh;
     private bool _disposed;
+    private nint _observedForeground;
+    private bool _isFullScreen;
+    private bool _fullScreenRefreshQueued;
 
     public NativeWindowTracker(Dispatcher dispatcher)
     {
@@ -69,6 +77,9 @@ public sealed class NativeWindowTracker : IDisposable
     public event EventHandler<IReadOnlyList<TrackedWindow>>? WindowsChanged;
 
     public event Action<nint>? ForegroundWindowChanged;
+
+    internal event Action<bool>? ForegroundFullScreenChanged;
+    internal bool FullScreenEventsAvailable => _systemEventHook != 0 && _locationHook != 0 && _minimizeHook != 0;
 
     public IReadOnlyList<TrackedWindow> Snapshot { get; private set; } = [];
     internal IReadOnlyList<TrackedWindow> OtherDesktopWindows { get; private set; } = [];
@@ -101,9 +112,16 @@ public sealed class NativeWindowTracker : IDisposable
             throw new InvalidOperationException("Pencere başlığı değişiklikleri dinlenemedi.");
         }
 
-        _systemEventHook = SetWinEventHook(EventSystemAlert, EventSystemForeground, 0, _eventCallback, 0, 0, WineventSkipOwnProcess);
-        _minimizeHook = SetWinEventHook(EventSystemMinimizeEnd, EventSystemMinimizeEnd, 0, _eventCallback, 0, 0, WineventSkipOwnProcess);
+        var trackFullScreen = ForegroundFullScreenChanged is not null;
+        // Fullscreen evaluation also needs the focus transition from an external app to Dockhaven.
+        _systemEventHook = SetWinEventHook(EventSystemAlert, EventSystemForeground, 0, _eventCallback, 0, 0,
+            trackFullScreen ? 0u : WineventSkipOwnProcess);
+        _minimizeHook = SetWinEventHook(trackFullScreen ? EventSystemMinimizeStart : EventSystemMinimizeEnd,
+            EventSystemMinimizeEnd, 0, _eventCallback, 0, 0, WineventSkipOwnProcess);
+        if (trackFullScreen)
+            _locationHook = SetWinEventHook(EventObjectStateChange, EventObjectLocationChange, 0, _eventCallback, 0, 0, WineventSkipOwnProcess);
         RefreshWindows();
+        RefreshForegroundFullScreen();
         var foregroundWindow = GetForegroundWindow();
         if (foregroundWindow != 0)
         {
@@ -118,7 +136,24 @@ public sealed class NativeWindowTracker : IDisposable
             return;
         }
 
-        if (eventType == EventSystemMinimizeEnd) { QueueRefresh(); return; }
+        if (eventType is EventSystemMinimizeStart or EventSystemMinimizeEnd)
+        {
+            QueueFullScreenRefresh();
+            if (eventType == EventSystemMinimizeEnd) QueueRefresh();
+            return;
+        }
+
+        if (ForegroundFullScreenChanged is not null && eventType is (EventSystemAlert or EventSystemForeground))
+        {
+            if (eventType == EventSystemForeground) QueueFullScreenRefresh();
+            GetWindowThreadProcessId(windowHandle, out var process);
+            if (process == (uint)Environment.ProcessId) return;
+        }
+
+        if (ForegroundFullScreenChanged is not null && objectId == ObjectWindow && childId == ChildIdSelf
+            && eventType is (EventObjectStateChange or EventObjectLocationChange or EventObjectShow or EventObjectHide or EventObjectDestroy)
+            && windowHandle != 0 && windowHandle == _observedForeground)
+            QueueFullScreenRefresh();
 
         if (eventType == EventSystemAlert && windowHandle != 0)
         {
@@ -160,6 +195,44 @@ public sealed class NativeWindowTracker : IDisposable
 
         QueueRefresh(urgent: eventType is EventObjectShow or EventObjectDestroy);
     }
+
+    internal void QueueFullScreenRefresh()
+    {
+        if (_fullScreenRefreshQueued || ForegroundFullScreenChanged is null) return;
+        _fullScreenRefreshQueued = true;
+        _dispatcher.InvokeAsync(() =>
+        {
+            _fullScreenRefreshQueued = false;
+            if (!_disposed) RefreshForegroundFullScreen();
+        }, DispatcherPriority.Input);
+    }
+
+    private void RefreshForegroundFullScreen()
+    {
+        if (ForegroundFullScreenChanged is null) return;
+        _observedForeground = GetForegroundWindow();
+        var fullScreen = IsExternalFullScreen(_observedForeground);
+        if (fullScreen == _isFullScreen) return;
+        _isFullScreen = fullScreen;
+        ForegroundFullScreenChanged.Invoke(fullScreen);
+    }
+
+    internal static bool IsExternalFullScreen(nint window)
+    {
+        if (window == 0 || GetWindowThreadProcessId(window, out var process) == 0 || process == (uint)Environment.ProcessId
+            || !IsWindowVisible(window) || IsIconic(window) || WindowPlacement.IsZoomed(window) || IsCloaked(window)) return false;
+        var name = new StringBuilder(64);
+        if (GetClassName(window, name, name.Capacity) == 0
+            || name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+        if (!Displays.TryGetAreas(Displays.MonitorFromWindow(window, 0), out var monitor, out var work)) return false;
+        return CoversFullScreen(Displays.VisibleBounds(window), monitor, work);
+    }
+
+    internal static bool CoversFullScreen(Int32Rect frame, Int32Rect monitor, Int32Rect work) =>
+        !frame.IsEmpty && !monitor.IsEmpty && (work == monitor || frame != work)
+        && frame.X <= monitor.X && frame.Y <= monitor.Y
+        && frame.X + frame.Width >= monitor.X + monitor.Width
+        && frame.Y + frame.Height >= monitor.Y + monitor.Height;
 
     private void QueueRefresh(bool urgent = false)
     {
@@ -436,6 +509,7 @@ public sealed class NativeWindowTracker : IDisposable
 
         _disposed = true;
         if (_minimizeHook != 0) UnhookWinEvent(_minimizeHook);
+        if (_locationHook != 0) UnhookWinEvent(_locationHook);
         _refreshTimer.Stop();
         _refreshTimer.Tick -= RefreshTimer_Tick;
         if (_windowHook != 0)

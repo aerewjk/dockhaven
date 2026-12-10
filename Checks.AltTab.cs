@@ -1,7 +1,11 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using static Dockhaven.Services.WindowsStartKey;
 
 namespace Dockhaven;
@@ -39,6 +43,55 @@ internal static partial class Checks
         if (AltTabSwitcher.Order(many, 0, 0, LastActive, _ => true).Count != many.Length)
             throw new InvalidOperationException("Alt+Tab dropped windows when 40 were open.");
         log.WriteLine("PASS Alt+Tab rules: tool, no-activate, cloaked, own, owned, hidden-owner and minimized windows, foreground first, 40 windows kept.");
+        CheckAltTabGrid(log);
+    }
+
+    private static void CheckAltTabGrid(TextWriter log)
+    {
+        var entries = Enumerable.Range(0, 67).Select(i => new AltTabSwitcher.Entry(i + 1, $"Test window {i}", "", 800, 600, false)).ToArray();
+        foreach (var size in new[] { new Size(360, 250), new Size(900, 480), new Size(1920, 1040) })
+        {
+            var selected = 0;
+            var picked = -1;
+            AltTabGrid? grid = null;
+            grid = new AltTabGrid(entries, selected, index => picked = index, _ => { }, by => grid!.MoveTo(selected += by));
+            grid.Measure(size);
+            grid.Arrange(new Rect(size));
+            grid.UpdateLayout();
+            var buttons = grid.Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+            var cards = grid.Children.OfType<Grid>().Single().Children.OfType<UniformGrid>().Single();
+            if (buttons[0].IsEnabled || grid.VerticalStep(1) != cards.Columns || cards.Columns * cards.Rows >= entries.Length)
+                throw new InvalidOperationException($"Alt+Tab grid did not form navigable pages at {size}.");
+
+            var visited = new List<string>();
+            do
+            {
+                var page = cards.Children.OfType<Border>().Select(card => (Button)card.Child).ToArray();
+                if (page.Length == 0) throw new InvalidOperationException("Alt+Tab grid page was empty.");
+                visited.AddRange(page.Select(AutomationProperties.GetName));
+                page[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (picked != visited.Count - page.Length) throw new InvalidOperationException("Alt+Tab grid tile activated the wrong index.");
+                if (!buttons[1].IsEnabled) break;
+                buttons[1].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            } while (visited.Count < entries.Length);
+            if (!visited.SequenceEqual(entries.Select(entry => entry.Title)))
+                throw new InvalidOperationException($"Alt+Tab grid did not show every window exactly once at {size}.");
+
+            grid.MoveTo(entries.Length - 1 - cards.Columns);
+            if (grid.VerticalStep(1) != cards.Columns)
+                throw new InvalidOperationException("Alt+Tab grid row navigation did not reach the final tile.");
+            grid.MoveTo(-1);
+            if (AutomationProperties.GetName((Button)((Border)cards.Children[^1]).Child) != entries[^1].Title)
+                throw new InvalidOperationException("Alt+Shift+Tab did not find the last grid window.");
+            entries[^1].Picture = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[4], 4);
+            grid.RefreshPreviews();
+            if (grid.PreviewCount != 1) throw new InvalidOperationException("The Alt+Tab grid did not show an arriving preview.");
+            entries[^1].Picture = null;
+            selected = entries.Length - 1;
+            buttons[0].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (!buttons[1].IsEnabled) throw new InvalidOperationException("Alt+Tab grid did not return to the previous page.");
+        }
+        log.WriteLine("PASS Alt+Tab grid: 67 windows across compact, wide and large layouts, row navigation, click selection, backwards wrapping and arriving previews.");
     }
 
     private static async Task CheckAltTab(App app, TextWriter log)
@@ -94,7 +147,7 @@ internal static partial class Checks
                 "Alt+Shift+Tab did not move backwards and restore the minimized window.");
             log.WriteLine("PASS SendInput Tab repeats advanced twice and Alt+Shift+Tab restored the minimized window.");
 
-            var styles = new[] { "flip", "cover", "carousel" };
+            var styles = new[] { "flip", "cover", "carousel", "grid" };
             for (var i = 0; i < styles.Length; i++)
             {
                 var style = styles[i];
@@ -120,6 +173,15 @@ internal static partial class Checks
                 Press(Key(0xA4, KeyUp));
                 await Until(() => N.GetForegroundWindow() == order[2].Handle && !overlay.IsVisible,
                     $"Alt release did not activate the window highlighted by the wheel in {style}.");
+                if (style == "grid")
+                {
+                    order = AltTabSwitcher.Enumerate();
+                    Press(Key(0xA4), Key(0x09), Key(0x09, KeyUp), Key(0xA4, KeyUp));
+                    await Until(() => N.GetForegroundWindow() == order[1].Handle, "A quick Alt+Tab in grid mode did not switch to the previous window.");
+                    await Task.Delay(160);
+                    if (Application.Current.Windows.OfType<FlipOverlay>().Any())
+                        throw new InvalidOperationException("A quick Alt+Tab in grid mode left the overlay open.");
+                }
             }
 
             var foreground = N.GetForegroundWindow();
@@ -128,7 +190,7 @@ internal static partial class Checks
             Press(Key(0x1B), Key(0x1B, KeyUp), Key(0xA4, KeyUp));
             await Until(() => !Application.Current.Windows.OfType<FlipOverlay>().Any(), "Esc did not dismiss the switcher.");
             if (N.GetForegroundWindow() != foreground) throw new InvalidOperationException("Esc switched windows.");
-            log.WriteLine("PASS Windows Alt+Tab hook: quick tap, all three overlays, wheel selection on Alt release, and Esc cancellation.");
+            log.WriteLine("PASS Windows Alt+Tab hook: quick tap, all four styles, wheel selection on Alt release, and Esc cancellation.");
 
             var settingWindow = OpenSettings();
             settingWindow.AltTabToggle.IsChecked = false;

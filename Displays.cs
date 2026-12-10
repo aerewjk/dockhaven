@@ -68,6 +68,19 @@ internal static class Displays
     }
 
     internal static Int32Rect Bounds(nint handle) => GetWindowRect(handle, out var rect) ? rect.Rectangle : Int32Rect.Empty;
+    internal static Int32Rect VisibleBounds(nint handle) =>
+        DwmGetWindowAttribute(handle, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var rect, Marshal.SizeOf<NativeRect>()) == 0
+            ? rect.Rectangle : Bounds(handle);
+
+    internal static bool TryGetAreas(nint monitor, out Int32Rect bounds, out Int32Rect work)
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var found = monitor != 0 && GetMonitorInfo(monitor, ref info);
+        bounds = found ? info.Bounds.Rectangle : Int32Rect.Empty;
+        work = found ? info.Work.Rectangle : Int32Rect.Empty;
+        return found;
+    }
+
     internal static nint Handle(Window window) => new WindowInteropHelper(window).Handle;
     [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint handle);
     [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint handle, uint flags);
@@ -76,6 +89,7 @@ internal static class Displays
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(nint handle, ref MonitorInfo info);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out NativeRect rect, int size);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice info, uint flags);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

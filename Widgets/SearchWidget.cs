@@ -7,7 +7,7 @@ using Dockhaven.Services;
 namespace Dockhaven.Widgets;
 
 /// <summary>
-/// The search tile: opens the same search as Alt+Shift+Space (apps, files, calculator), so there is one search
+/// The search tile: opens the same search as Alt+Shift+Space, so there is one search
 /// everywhere. <see cref="Collect"/> builds that search's list of apps and files.
 /// </summary>
 public sealed class SearchWidget : DockWidget
@@ -27,11 +27,11 @@ public sealed class SearchWidget : DockWidget
         hint.Width = 110;
         row.Children.Add(hint);
         _tile = Ui.Tile(row, (_, _) => QuickSearchWindow.Toggle(), 12);
-        _tile.ToolTip = UiText.Get("SearchTileTip");
+        _tile.ToolTip = QuickSearchActions.TileTip;
         UiText.Current.PropertyChanged += (_, _) =>
         {
             hint.Text = UiText.Get("SearchHint");
-            _tile.ToolTip = UiText.Get("SearchTileTip");
+            _tile.ToolTip = QuickSearchActions.TileTip;
         };
     }
 

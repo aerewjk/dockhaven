@@ -1,4 +1,6 @@
 {
+ "AltTabStyle": "Alt+Tab 样式",
+ "AltTabGrid": "网格总览",
  "RunningAppsSection": "运行中的应用区域",
  "RunningAppsAfterPins": "固定应用之后",
  "RunningAppsBeforePins": "固定应用之前",
@@ -724,7 +726,7 @@
  "PhoneToPc": "发送至电脑",
  "PhonePick": "选择文件...",
  "LiveWallpaper": "动态壁纸",
- "LiveWallpaperHelp": "在桌面上播放静音循环视频（播放时桌面图标隐藏）。它会在应用程序后面继续播放，并在电池电量不足、节电模式下或屏幕锁定时暂停。",
+ "LiveWallpaperHelp": "在桌面上循环播放静音视频（播放时隐藏桌面图标）。当前台应用处于全屏状态、设备使用电池供电、启用节电模式或屏幕锁定时，视频会暂停。",
  "LiveWallpaperChoose": "选择视频...",
  "LiveWallpaperNone": "没有选择视频",
  "LiveWallpaperFilter": "视频",

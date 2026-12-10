@@ -11,8 +11,7 @@ using Dockhaven.Services;
 namespace Dockhaven;
 
 /// <summary>
-/// The 3D picture of the open windows: one flat card per window in a Viewport3D, moved by a spring toward the chosen
-/// one in Flip 3D, Cover Flow or Carousel layout. Full screen on the monitor with the mouse, over a dimmed backdrop.
+/// Shows the open windows on the monitor with the mouse, over a dimmed backdrop.
 /// </summary>
 internal sealed class FlipOverlay : Window
 {
@@ -30,7 +29,8 @@ internal sealed class FlipOverlay : Window
     /// <summary>Program icons for the cards without a picture, by program path (loaded once).</summary>
     private static readonly Dictionary<string, BitmapSource?> Icons = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Card> _cards = [];
-    internal int PreviewCount => _cards.Count(card => card.Shown is not null);
+    private readonly AltTabGrid? _grid;
+    internal int PreviewCount => _grid?.PreviewCount ?? _cards.Count(card => card.Shown is not null);
     private readonly string _style;
     private readonly Viewport3D _view = new() { ClipToBounds = false };
     private readonly TextBlock _title = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 900 };
@@ -56,6 +56,18 @@ internal sealed class FlipOverlay : Window
         Topmost = true;
         Title = "Dockhaven Switcher";
         SetResourceReference(FontFamilyProperty, "InterfaceFont");
+        SourceInitialized += (_, _) => Cover();
+        MouseWheel += (_, e) => Scroll?.Invoke(e.Delta > 0 ? -1 : 1);
+        Closed += (_, _) => CompositionTarget.Rendering -= Frame;
+
+        if (style == "grid")
+        {
+            Title = UiText.Get("AltTabGrid");
+            _grid = new AltTabGrid(items, selected, pick, close, by => Scroll?.Invoke(by));
+            Content = _grid;
+            Loaded += (_, _) => CompositionTarget.Rendering += Frame;
+            return;
+        }
 
         var group = new Model3DGroup();
         group.Children.Add(new AmbientLight(Colors.White));
@@ -76,10 +88,8 @@ internal sealed class FlipOverlay : Window
         grid.Children.Add(labels);
         Content = grid;
 
-        MouseWheel += (_, e) => Scroll?.Invoke(e.Delta > 0 ? -1 : 1);
         MouseLeftButtonUp += (_, e) => { if (Hit(e.GetPosition(_view)) is { } index) _pick(index); };
         MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle && Hit(e.GetPosition(_view)) is { } index) _close(_cards[index].Entry); };
-        SourceInitialized += (_, _) => Cover();
         Loaded += (_, _) =>
         {
             CompositionTarget.Rendering += Frame;
@@ -88,11 +98,16 @@ internal sealed class FlipOverlay : Window
                 if (card.Entry.Path is { } path && !Icons.ContainsKey(path))
                     Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
                     {
-                        if (!Icons.ContainsKey(path)) Icons[path] = ApplicationIconProvider.GetForFile(path);
+                        GetIcon(path);
                         if (card.Shown is null) card.Model.Material = card.Model.BackMaterial = new DiffuseMaterial(Placeholder(card.Entry));
                     });
         };
-        Closed += (_, _) => CompositionTarget.Rendering -= Frame;
+    }
+
+    internal static BitmapSource? GetIcon(string path)
+    {
+        if (!Icons.TryGetValue(path, out var icon)) Icons[path] = icon = ApplicationIconProvider.GetForFile(path);
+        return icon;
     }
 
     /// <summary>Covers the monitor under the mouse without taking focus.</summary>
@@ -106,10 +121,17 @@ internal sealed class FlipOverlay : Window
         N.GetCursorPos(out var cursor);
         var info = new N.MonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<N.MonitorInfo>() };
         if (!N.GetMonitorInfo(N.MonitorFromPoint(cursor, 2), ref info)) return;
-        N.SetWindowPos(handle, -1, info.Monitor.Left, info.Monitor.Top, info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top, 0x10 /* no activate */);
+        var area = _grid is null ? info.Monitor : info.Work;
+        N.SetWindowPos(handle, -1, area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top, 0x10 /* no activate */);
     }
 
-    internal void MoveTo(double index) => _target = index;
+    internal void MoveTo(int index)
+    {
+        _target = index;
+        _grid?.MoveTo(index);
+    }
+
+    internal int VerticalStep(int direction) => _grid?.VerticalStep(direction) ?? direction;
 
     private static Card Build(AltTabSwitcher.Entry entry)
     {
@@ -184,6 +206,12 @@ internal sealed class FlipOverlay : Window
 
     private void Frame(object? sender, EventArgs e)
     {
+        if (_grid is not null)
+        {
+            _grid.RefreshPreviews();
+            return;
+        }
+
         var now = DateTime.Now;
         var dt = Math.Min(0.05, (now - _last).TotalSeconds);
         _last = now;

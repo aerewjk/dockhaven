@@ -1,4 +1,6 @@
 {
+ "AltTabStyle": "Gaya Alt+Tab",
+ "AltTabGrid": "Tampilan kisi",
  "RunningAppsSection": "Bagian aplikasi yang sedang berjalan",
  "RunningAppsAfterPins": "Setelah aplikasi yang disematkan",
  "RunningAppsBeforePins": "Sebelum aplikasi yang disematkan",
@@ -724,7 +726,7 @@
  "PhoneToPc": "Kirim ke PC",
  "PhonePick": "Pilih file…",
  "LiveWallpaper": "Kertas dinding hidup",
- "LiveWallpaperHelp": "Memutar video berulang yang dibisukan di desktop (ikon desktop disembunyikan saat diputar). Itu terus diputar di belakang aplikasi dan dijeda saat baterai, saat penghemat baterai, atau saat layar terkunci.",
+ "LiveWallpaperHelp": "Memutar video tanpa suara secara berulang di desktop (ikon desktop disembunyikan saat video diputar). Pemutaran dijeda saat aplikasi layar penuh berada di depan, perangkat menggunakan baterai, penghemat baterai aktif, atau layar terkunci.",
  "LiveWallpaperChoose": "Pilih video…",
  "LiveWallpaperNone": "Tidak ada video yang dipilih",
  "LiveWallpaperFilter": "Video",

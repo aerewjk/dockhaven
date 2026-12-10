@@ -77,6 +77,7 @@ internal sealed partial class FilesWindow : Window
     private int _columns;
     private CancellationTokenSource? _load;
     private FileSystemWatcher? _watcher;
+    private FilePreviewWindow? _preview;
 
     private readonly Border _frame;
     private readonly ItemsControl _list;
@@ -287,6 +288,7 @@ internal sealed partial class FilesWindow : Window
             _forward.Clear();
         }
         var cameFrom = _path;
+        if (!string.Equals(cameFrom, path, StringComparison.OrdinalIgnoreCase)) _preview?.Close();
         _path = path;
         _sizesWanted = SizesByThemselves(path);
         _selected.Clear();
@@ -577,6 +579,11 @@ internal sealed partial class FilesWindow : Window
                 _selected.Clear();
                 SelectionChanged();
                 break;
+            case Key.Space when !typing && Keyboard.Modifiers == ModifierKeys.None && _list.IsKeyboardFocusWithin:
+                if (_selected.Count != 1 || _shown.FirstOrDefault(item => !item.IsFolder && _selected.Contains(item.Path)) is not { } preview)
+                    return;
+                if (!e.IsRepeat) PreviewFile(preview);
+                break;
             case Key.Enter when !typing:
                 var selected = _shown.Where(s => _selected.Contains(s.Path)).ToList();
                 if (selected.Count == 1) Open(selected[0]);
@@ -588,6 +595,14 @@ internal sealed partial class FilesWindow : Window
             default: return;
         }
         e.Handled = true;
+    }
+
+    private void PreviewFile(FileEntry selected)
+    {
+        _preview?.Close();
+        _preview = new FilePreviewWindow(this, _shown.Where(item => !item.IsFolder).ToArray(), selected);
+        _preview.Closed += (_, _) => _preview = null;
+        _preview.Show();
     }
 
     private void ShowStatusMessage(string text) => _status.Text = text;

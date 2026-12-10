@@ -1,4 +1,6 @@
 {
+ "AltTabStyle": "Estilo de Alt+Tab",
+ "AltTabGrid": "Vista en cuadrícula",
  "RunningAppsSection": "Sección de aplicaciones en ejecución",
  "RunningAppsAfterPins": "Después de las aplicaciones ancladas",
  "RunningAppsBeforePins": "Antes de las aplicaciones ancladas",
@@ -724,7 +726,7 @@
  "PhoneToPc": "Enviar a la computadora",
  "PhonePick": "Elija archivos…",
  "LiveWallpaper": "Fondo de pantalla en vivo",
- "LiveWallpaperHelp": "Reproduce un vídeo en bucle silenciado en el escritorio (los iconos del escritorio están ocultos mientras se reproduce). Sigue reproduciéndose detrás de las aplicaciones y se detiene con la batería, en modo de ahorro de batería o cuando la pantalla está bloqueada.",
+ "LiveWallpaperHelp": "Reproduce un vídeo en bucle silenciado en el escritorio (los iconos del escritorio se ocultan durante la reproducción). Se pausa cuando hay una aplicación a pantalla completa en primer plano, cuando se usa la batería, en modo de ahorro de batería o cuando se bloquea la pantalla.",
  "LiveWallpaperChoose": "Elige vídeo…",
  "LiveWallpaperNone": "Ningún vídeo elegido",
  "LiveWallpaperFilter": "Vídeos",

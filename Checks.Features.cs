@@ -22,12 +22,14 @@ internal static partial class Checks
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, "smoke.txt");
         File.WriteAllText(file, "Dockhaven");
+        File.WriteAllText(Path.Combine(folder, "second.txt"), "Second preview");
         app.ShowFiles(folder);
         await Task.Delay(350);
         var files = app.Windows.OfType<FilesWindow>().Single();
         if (!files.IsVisible || !files.Title.Contains("files-smoke", StringComparison.OrdinalIgnoreCase) ||
             !HasText(files, "smoke.txt"))
             throw new InvalidOperationException($"Files did not list the test folder: {files.Title}");
+        await CheckFilesPreview(app, files, folder, log);
         files.Close();
         log.WriteLine("PASS Files opened from the compact dock's entry point and listed a real test file.");
 

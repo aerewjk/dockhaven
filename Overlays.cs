@@ -198,7 +198,7 @@ internal static class AppList
     }
 }
 
-/// <summary>A search box in the middle of the screen for apps, files and quick sums.</summary>
+/// <summary>A search box for apps, files, Windows actions and quick sums.</summary>
 public sealed class QuickSearchWindow : OverlayWindow
 {
     private const int MaxResults = 8;
@@ -206,9 +206,11 @@ public sealed class QuickSearchWindow : OverlayWindow
     private readonly StackPanel _results = new();
     private readonly Border _card;
     private readonly DispatcherTimer _debounce;
+    private List<InstalledApp>? _apps = AppList.Cached;
     private List<SearchWidget.Entry>? _files;
     private CancellationTokenSource? _indexing;
-    private readonly List<(FrameworkElement Row, Action Open)> _rows = [];
+    private readonly List<(Border Row, Action Open, string Id)> _rows = [];
+    private string? _chosenResult;
     private int _selected;
 
     public static void Toggle()
@@ -221,8 +223,9 @@ public sealed class QuickSearchWindow : OverlayWindow
     {
         var text = (Brush)Application.Current.Resources["TextPrimary"];
         var hint = (Brush)Application.Current.Resources["TextSecondary"];
-        var (field, box) = SearchField(UiText.Get("QuickSearchHint"), 22, text, hint, Brushes.Transparent);
+        var (field, box) = SearchField(QuickSearchActions.Hint, 22, text, hint, Brushes.Transparent);
         _box = box;
+        System.Windows.Automation.AutomationProperties.SetName(box, QuickSearchActions.Hint);
         field.Padding = new Thickness(18, 14, 18, 14);
         var column = new StackPanel();
         column.Children.Add(field);
@@ -243,88 +246,112 @@ public sealed class QuickSearchWindow : OverlayWindow
         _card.SetResourceReference(Border.BorderBrushProperty, "DockBorderMaterial");
         Root.Children.Add(_card);
         _debounce = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(90) };
-        _debounce.Tick += (_, _) =>
-        {
-            _debounce.Stop();
-            Query();
-        };
+        _debounce.Tick += (_, _) => Query();
         box.TextChanged += (_, _) =>
         {
+            _chosenResult = null;
             _debounce.Stop();
             _debounce.Start();
         };
         box.PreviewKeyDown += Box_KeyDown;
-        AppList.RefreshAsync();
         var cancel = _indexing = new CancellationTokenSource();
+        var ui = TaskScheduler.FromCurrentSynchronizationContext();
+        AppList.RefreshAsync().ContinueWith(t =>
+        {
+            if (cancel.IsCancellationRequested) return;
+            _apps = t.Result;
+            if (_box.Text.Length > 0) Query();
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, ui);
         Task.Run(() => SearchWidget.Collect(cancel.Token), cancel.Token).ContinueWith(t =>
         {
             if (cancel.IsCancellationRequested) return;
             _files = t.Result;
             if (_box.Text.Length > 0) Query();
-        }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.FromCurrentSynchronizationContext());
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, ui);
     }
 
     protected override void OnShown() => _box.Focus();
 
     protected override void OnDismissing()
     {
+        Root.IsHitTestVisible = false;
+        StopSearch();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        StopSearch();
+        base.OnClosed(e);
+    }
+
+    private void StopSearch()
+    {
+        _debounce.Stop();
         _indexing?.Cancel();
         _files = null;
     }
 
     private void Box_KeyDown(object sender, KeyEventArgs e)
     {
-        switch (e.Key)
-        {
-            case Key.Down when _rows.Count > 0:
-                Select((_selected + 1) % _rows.Count);
-                e.Handled = true;
-                break;
-            case Key.Up when _rows.Count > 0:
-                Select((_selected - 1 + _rows.Count) % _rows.Count);
-                e.Handled = true;
-                break;
-            case Key.Enter:
-                var pending = _debounce.IsEnabled;
-                _debounce.Stop();
-                if (pending || _rows.Count == 0) Query();
-                if (_rows.Count > 0) _rows[_selected].Open();
-                e.Handled = true;
-                break;
-        }
+        if (e.Key is not (Key.Down or Key.Up or Key.Enter) || Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        if (_indexing?.IsCancellationRequested == true || (e.Key == Key.Enter && e.IsRepeat)) return;
+
+        if (_debounce.IsEnabled || _rows.Count == 0) Query();
+        if (_rows.Count == 0) return;
+        if (e.Key == Key.Enter) _rows[_selected].Open();
+        else Choose((_selected + (e.Key == Key.Up ? -1 : 1) + _rows.Count) % _rows.Count);
     }
 
     private void Query()
     {
+        _debounce.Stop();
         _results.Children.Clear();
         _rows.Clear();
         var query = _box.Text.Trim();
         if (query.Length == 0) return;
         if (Calculate(query) is { } sum)
         {
-            AddRow(Ui.Icon("IconCalculator", 18), sum, UiText.Get("QuickSearchCopy"), () =>
+            AddRow("math", Ui.Icon("IconCalculator", 18), sum, UiText.Get("QuickSearchCopy"), () =>
             {
                 try { Clipboard.SetText(sum); } catch (COMException) { }
                 Dismiss();
             });
         }
-        var apps = (AppList.Cached ?? [])
-            .Select(a => (App: a, At: CultureInfo.CurrentCulture.CompareInfo.IndexOf(a.Name, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace)))
-            .Where(m => m.At >= 0)
-            .OrderBy(m => m.At == 0 ? 0 : 1).ThenBy(m => m.App.Name.Length)
-            .Take(5).Select(m => m.App).ToList();
-        foreach (var app in apps)
+        var compare = CultureInfo.GetCultureInfo(UiText.ContentLanguage.IetfLanguageTag).CompareInfo;
+        var actions = QuickSearchActions.Find(query, compare)
+            .OrderBy(m => m.Rank).ThenBy(m => m.Title.Length).Take(3)
+            .Select(m => (m.Rank, App: (InstalledApp?)null, Action: (QuickSearchActions.Entry?)m.Action, m.Title));
+        var apps = (_apps ?? [])
+            .Select(app => (App: app, Rank: QuickSearchActions.NameRank(app.Name, query, CultureInfo.CurrentCulture.CompareInfo)))
+            .Where(m => m.Rank != int.MaxValue)
+            .OrderBy(m => m.Rank).ThenBy(m => m.App.Name.Length).Take(5)
+            .Select(m => (m.Rank, App: (InstalledApp?)m.App, Action: (QuickSearchActions.Entry?)null, Title: m.App.Name));
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var match in actions.Concat(apps).OrderBy(m => m.Rank).ThenBy(m => m.Action is null).ThenBy(m => m.Title.Length)
+            .Take(MaxResults - _rows.Count - 1))
         {
-            var icon = new Image { Source = NotificationApps.Icon(app.Id), Width = 28, Height = 28 };
-            AddRow(icon, app.Name, UiText.Get("SearchApp"), () =>
+            if (match.Action is { } action)
             {
-                Dismiss();
-                app.Launch();
-            });
+                AddRow("action:" + action.Target, Ui.Icon(action.Icon, 18), match.Title, QuickSearchActions.ResultKind, () =>
+                {
+                    Dismiss();
+                    Ui.Open(action.Target);
+                });
+            }
+            else if (match.App is { } app)
+            {
+                names.Add(app.Name);
+                var icon = new Image { Source = NotificationApps.Icon(app.Id), Width = 28, Height = 28 };
+                AddRow("app:" + app.Id, icon, app.Name, UiText.Get("SearchApp"), () =>
+                {
+                    Dismiss();
+                    app.Launch();
+                });
+            }
         }
         if (_files is not null)
         {
-            var names = new HashSet<string>(apps.Select(a => a.Name), StringComparer.OrdinalIgnoreCase);
             var files = _files
                 .Select(f => (File: f, At: CultureInfo.CurrentCulture.CompareInfo.IndexOf(f.Name, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace)))
                 .Where(m => m.At >= 0 && !(m.File.IsApp && names.Contains(m.File.Name)))
@@ -332,7 +359,7 @@ public sealed class QuickSearchWindow : OverlayWindow
                 .Take(Math.Max(0, MaxResults - _rows.Count - 1)).Select(m => m.File);
             foreach (var file in files)
             {
-                AddRow(Ui.FileIcon(file.Path, 28), file.Name, file.IsApp ? UiText.Get("SearchApp") : System.IO.Path.GetDirectoryName(file.Path) ?? "", () =>
+                AddRow("file:" + file.Path, Ui.FileIcon(file.Path, 28), file.Name, file.IsApp ? UiText.Get("SearchApp") : System.IO.Path.GetDirectoryName(file.Path) ?? "", () =>
                 {
                     Dismiss();
                     Ui.Open(file.Path);
@@ -340,12 +367,12 @@ public sealed class QuickSearchWindow : OverlayWindow
             }
         }
         else AddNote(UiText.Get("SearchIndexing"));
-        AddRow(Ui.Icon("IconGlobe", 18), UiText.Format("QuickSearchWeb", query), "", () =>
+        AddRow("web", Ui.Icon("IconGlobe", 18), UiText.Format("QuickSearchWeb", query), "", () =>
         {
             Dismiss();
             Ui.Open("https://www.google.com/search?q=" + Uri.EscapeDataString(query));
         });
-        Select(0);
+        Select(_chosenResult is null ? 0 : _rows.FindIndex(row => row.Id == _chosenResult));
     }
 
     private void AddNote(string text)
@@ -355,7 +382,7 @@ public sealed class QuickSearchWindow : OverlayWindow
         _results.Children.Add(note);
     }
 
-    private void AddRow(FrameworkElement icon, string title, string detail, Action open)
+    private void AddRow(string id, FrameworkElement icon, string title, string detail, Action open)
     {
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
@@ -377,14 +404,21 @@ public sealed class QuickSearchWindow : OverlayWindow
         content.Children.Add(text);
         var row = new Border { Child = content, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         var index = _rows.Count;
-        row.MouseEnter += (_, _) => Select(index);
+        row.MouseEnter += (_, _) => Choose(index);
         row.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
             open();
         };
-        _rows.Add((row, open));
+        _rows.Add((row, open, id));
         _results.Children.Add(row);
+    }
+
+    private void Choose(int index)
+    {
+        if (index < 0 || index >= _rows.Count) return;
+        Select(index);
+        _chosenResult = _rows[_selected].Id;
     }
 
     private void Select(int index)
@@ -392,8 +426,8 @@ public sealed class QuickSearchWindow : OverlayWindow
         _selected = Math.Clamp(index, 0, Math.Max(0, _rows.Count - 1));
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (i == _selected) ((Border)_rows[i].Row).SetResourceReference(Border.BackgroundProperty, "SurfaceSelected");
-            else ((Border)_rows[i].Row).Background = Brushes.Transparent;
+            if (i == _selected) _rows[i].Row.SetResourceReference(Border.BackgroundProperty, "SurfaceSelected");
+            else _rows[i].Row.Background = Brushes.Transparent;
         }
     }
 

@@ -41,12 +41,12 @@ jobs:
           if (!$compiler) { throw 'Inno Setup 6 compiler was not found.' }
           & $compiler "/DAppVersion=$version" "/DSourceDir=$publish" "/DOutDir=$assets" installer/Dockhaven.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
-          Copy-Item (Join-Path $publish '*.exe') $assets
-          "DOCKHAVEN_ASSETS=$assets" >> $env:GITHUB_ENV
+          $installer = Join-Path $assets "Dockhaven-Setup-$version.exe"
+          if (!(Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Installer output was not found.' }
+          "DOCKHAVEN_INSTALLER=$installer" >> $env:GITHUB_ENV
       - name: Publish GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = @(Get-ChildItem $env:DOCKHAVEN_ASSETS -Filter '*.exe').FullName
-          gh release create $env:GITHUB_REF_NAME @assets --verify-tag --generate-notes
+          gh release create $env:GITHUB_REF_NAME $env:DOCKHAVEN_INSTALLER --verify-tag --generate-notes

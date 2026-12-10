@@ -346,7 +346,10 @@ internal sealed partial class FilesWindow
             else foreach (var file in selected.Where(s => !s.IsFolder)) OpenItem(file.Path);
         });
         if (single is { IsFolder: false })
+        {
+            Add(menu, L("Önizleme (Boşluk)", "Preview (Space)", "معاينة (مسافة)"), "IconEye", () => PreviewFile(single));
             Add(menu, L("Birlikte aç…", "Open with…", "فتح باستخدام…"), "IconApps", () => Run("rundll32.exe", $"shell32.dll,OpenAs_RunDLL {single.Path}"));
+        }
         if (single is { IsFolder: true })
             Add(menu, L("Terminalde aç", "Open in Terminal", "فتح في الطرفية"), "IconTerminal", () => OpenTerminal(single.Path));
         menu.Items.Add(new Separator());

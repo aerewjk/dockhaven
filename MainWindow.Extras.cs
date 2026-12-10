@@ -65,10 +65,16 @@ public partial class MainWindow
         _fullScreenWatch.Tick += (_, _) =>
         {
             var foreground = GetForegroundWindow();
+            if (_windowTracker is null)
+                SetFullScreenDecorationsPaused(NativeWindowTracker.IsExternalFullScreen(foreground));
+            else if (!_windowTracker.FullScreenEventsAvailable)
+                _windowTracker.QueueFullScreenRefresh();
             _replacementSession?.UpdateForeground(foreground); // a window can go full screen without changing the foreground
             UpdateFullScreenAwareness(foreground);
         };
         _fullScreenWatch.Start();
+        if (_windowTracker is null)
+            SetFullScreenDecorationsPaused(NativeWindowTracker.IsExternalFullScreen(GetForegroundWindow()));
         _memoryTrim.Tick += (_, _) => TrimMemoryWhenIdle();
         _memoryTrim.Start();
         // Start-up work (icons, widgets, the first layout) leaves a lot of memory that is never touched again.

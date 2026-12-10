@@ -98,9 +98,12 @@ public partial class MainWindow : Window
         _dockPosition = _preferences.Current.Position;
         Lyrics.Enabled = _preferences.Current.ShowLyrics;
         PowerSaver.Start(Dispatcher);
-        Dispatcher.BeginInvoke(() => LiveWallpaper.Apply(_preferences.Current.LiveWallpaper, _preferences.Current.LiveWallpaperPath), DispatcherPriority.ApplicationIdle);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_source is not null) LiveWallpaper.Apply(_preferences.Current.LiveWallpaper, _preferences.Current.LiveWallpaperPath);
+        }, DispatcherPriority.ApplicationIdle);
         PowerSaver.Configure(_preferences.Current.BatterySaver, _preferences.Current.BatterySaverAuto);
-        PowerSaver.Changed += () => Dispatcher.BeginInvoke(() => Preferences_Changed(this, EventArgs.Empty));
+        PowerSaver.Changed += PowerSaver_Changed;
         _thumbnailPreview.AnimationsEnabled = _preferences.Current.Animate;
         ApplyMagnifyPreference();
         _preferences.Changed += Preferences_Changed;
@@ -164,6 +167,7 @@ public partial class MainWindow : Window
         _windowTracker = new NativeWindowTracker(Dispatcher);
         _windowTracker.WindowsChanged += WindowTracker_WindowsChanged;
         _windowTracker.ForegroundWindowChanged += WindowTracker_ForegroundWindowChanged;
+        _windowTracker.ForegroundFullScreenChanged += SetFullScreenDecorationsPaused;
         try
         {
             _windowTracker.Start(source.Handle);
@@ -300,6 +304,9 @@ public partial class MainWindow : Window
 
     private IntPtr WindowProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (message == 0x007E /* WM_DISPLAYCHANGE */ || (message == 0x001A /* WM_SETTINGCHANGE */ && wParam == 0x002F /* SPI_SETWORKAREA */))
+            _windowTracker?.QueueFullScreenRefresh();
+
         if (_taskbarCreatedMessage != 0 && unchecked((uint)message) == _taskbarCreatedMessage)
         {
             handled = true;
@@ -1838,11 +1845,16 @@ public partial class MainWindow : Window
         _settingsWindow.Activate();
     }
 
+    private void PowerSaver_Changed() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_source is not null) Preferences_Changed(this, EventArgs.Empty);
+    });
+
     private void Preferences_Changed(object? sender, EventArgs e)
     {
         Lyrics.Enabled = _preferences.Current.ShowLyrics;
-        LiveWallpaper.Apply(_preferences.Current.LiveWallpaper, _preferences.Current.LiveWallpaperPath);
         PowerSaver.Configure(_preferences.Current.BatterySaver, _preferences.Current.BatterySaverAuto);
+        LiveWallpaper.Apply(_preferences.Current.LiveWallpaper, _preferences.Current.LiveWallpaperPath);
         ApplyDockEffects();
         UpdateCaptionMinimizeHook();
         RefreshCustomIcons();
@@ -2283,6 +2295,7 @@ public partial class MainWindow : Window
         Widgets.WidgetPopup.AnyClosed -= WidgetPopupClosed;
         TrayHost.Shared.Stop();
         _preferences.Changed -= Preferences_Changed;
+        PowerSaver.Changed -= PowerSaver_Changed;
         SystemParameters.StaticPropertyChanged -= SystemParameters_Changed;
         _settingsWindow?.CloseForShutdown();
         _altTab?.Dispose();
@@ -2300,6 +2313,8 @@ public partial class MainWindow : Window
         DisposeDesktopWidgets();
         DisposeNotifications();
         DisposeExtras();
+        LiveWallpaper.Stop();
+        LiveWallpaper.SetFullScreenPaused(false);
         _widgetBar.Dispose();
         _source?.RemoveHook(WindowProc);
         _source = null;
@@ -2308,6 +2323,7 @@ public partial class MainWindow : Window
         {
             _windowTracker.WindowsChanged -= WindowTracker_WindowsChanged;
             _windowTracker.ForegroundWindowChanged -= WindowTracker_ForegroundWindowChanged;
+            _windowTracker.ForegroundFullScreenChanged -= SetFullScreenDecorationsPaused;
             _windowTracker.Dispose();
             _windowTracker = null;
         }

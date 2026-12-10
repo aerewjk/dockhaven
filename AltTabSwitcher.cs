@@ -12,8 +12,8 @@ using static Dockhaven.Services.WindowsStartKey;
 namespace Dockhaven;
 
 /// <summary>
-/// Replaces Alt+Tab with a 3D switcher (Flip 3D, Cover Flow or Carousel) of the open windows. A keyboard hook takes
-/// Alt+Tab; the windows are copied once when it opens (PrintWindow) and drawn as 3D cards by <see cref="FlipOverlay"/>.
+/// Replaces Alt+Tab with a switcher for open windows. A keyboard hook takes Alt+Tab and the windows are copied
+/// once when it opens (PrintWindow), then drawn by <see cref="FlipOverlay"/>.
 /// A quick Alt+Tab tap switches to the previous window without showing anything. Alt released picks, Esc cancels.
 /// </summary>
 internal sealed class AltTabSwitcher : IDisposable
@@ -59,7 +59,7 @@ internal sealed class AltTabSwitcher : IDisposable
     private volatile int _session;
     private CancellationTokenSource? _captureCancellation;
 
-    /// <summary>"flip", "cover" or "carousel".</summary>
+    /// <summary>"flip", "cover", "carousel" or "grid".</summary>
     internal string Style { get; set; } = "flip";
 
     internal AltTabSwitcher(string style)
@@ -143,8 +143,10 @@ internal sealed class AltTabSwitcher : IDisposable
         {
             Action? action = key.Vk switch
             {
-                0x27 or 0x28 => () => Move(1),
-                0x25 or 0x26 => () => Move(-1),
+                0x27 => () => Move(1),
+                0x25 => () => Move(-1),
+                0x28 => () => Move(_overlay?.VerticalStep(1) ?? 1),
+                0x26 => () => Move(_overlay?.VerticalStep(-1) ?? -1),
                 0x0D or 0x20 => Commit,
                 0x1B => End,
                 _ => null
@@ -189,7 +191,9 @@ internal sealed class AltTabSwitcher : IDisposable
             // Mask the menu-bar shortcut while Alt is still held.
             if (!gesture.AltReleased) Send([Key(0xE8), Key(0xE8, KeyUp)]);
             _captureCancellation = new CancellationTokenSource();
-            _ = CaptureSessionAsync(_items, TextureSize(), _captureCancellation.Token);
+            var size = TextureSize();
+            // Grid tiles can use cache-sized textures even on large or high-DPI displays.
+            _ = CaptureSessionAsync(_items, Style == "grid" ? Math.Min(size, SnapshotSize) : size, _captureCancellation.Token);
             _ = ShowWhenReady(session, gesture);
         }
         catch (Exception ex)
@@ -266,7 +270,7 @@ internal sealed class AltTabSwitcher : IDisposable
 
     private async Task ShowWhenReady(int session, Gesture gesture)
     {
-        await Task.Delay(120); // a quick tap never shows the stack
+        await Task.Delay(120); // a quick tap never shows the overlay
         if (session != _session || gesture.AltReleased) return;
         try
         {

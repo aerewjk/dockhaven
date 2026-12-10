@@ -10,7 +10,7 @@ internal static class UsbStorage
     internal sealed record Drive(string Label, string InstanceId);
 
     private static readonly object Gate = new();
-    private static ManagementEventWatcher? _watcher;
+    private static Task<ManagementEventWatcher?>? _watcherStart;
     private static Dispatcher? _dispatcher;
 
     /// <summary>Removable USB drives connected right now; kept current on plug, unplug and eject.</summary>
@@ -25,29 +25,45 @@ internal static class UsbStorage
     /// <summary>Listens for volumes arriving and leaving (Windows pushes these; nothing polls).</summary>
     internal static void StartWatching(Dispatcher dispatcher)
     {
-        if (_watcher is not null) return;
+        if (_watcherStart is not null) return;
         _dispatcher = dispatcher;
-        _watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_VolumeChangeEvent WHERE EventType = 2 OR EventType = 3"));
-        _watcher.EventArrived += (_, _) =>
+        // WMI registration can block before the dock handles its first input.
+        _watcherStart = Task.Run(() =>
         {
+            ManagementEventWatcher? watcher = null;
+            try
+            {
+                watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_VolumeChangeEvent WHERE EventType = 2 OR EventType = 3"));
+                watcher.EventArrived += (_, _) =>
+                {
+                    Refresh();
+                    // The disk can outlive its volume by a moment after an unplug; look once more.
+                    _ = Task.Delay(1000).ContinueWith(_ => Refresh(), TaskScheduler.Default);
+                };
+                watcher.Start();
+            }
+            catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
+            {
+                AppLog.Write($"USB storage watcher: {ex.Message}");
+            }
             Refresh();
-            // The disk can outlive its volume by a moment after an unplug; look once more.
-            _ = Task.Delay(1000).ContinueWith(_ => Refresh(), TaskScheduler.Default);
-        };
-        try { _watcher.Start(); }
-        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
-        {
-            AppLog.Write($"USB storage watcher: {ex.Message}");
-        }
-        Refresh();
+            return watcher;
+        });
     }
 
     internal static void StopWatching()
     {
-        try { _watcher?.Stop(); }
-        catch (Exception ex) when (ex is ManagementException or COMException) { }
-        _watcher?.Dispose();
-        _watcher = null;
+        _dispatcher = null;
+        var start = _watcherStart;
+        _watcherStart = null;
+        if (start is null) return;
+        _ = start.ContinueWith(completed =>
+        {
+            using var watcher = completed.Result;
+            try { watcher?.Stop(); }
+            catch (Exception ex) when (ex is ManagementException or COMException) { }
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     /// <summary>Counts the drives again in the background and tells the UI if the number changed.</summary>
@@ -56,6 +72,8 @@ internal static class UsbStorage
         // One count at a time, posted in order, so a slow older count never overwrites a newer one.
         lock (Gate)
         {
+            var dispatcher = _dispatcher;
+            if (dispatcher is null) return;
             int count;
             try { count = Read().Count; }
             catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
@@ -63,9 +81,9 @@ internal static class UsbStorage
                 AppLog.Write($"USB storage count: {ex.Message}");
                 return;
             }
-            _dispatcher?.BeginInvoke(() =>
+            dispatcher.BeginInvoke(() =>
             {
-                if (count == Count) return;
+                if (dispatcher != _dispatcher || count == Count) return;
                 Count = count;
                 CountChanged?.Invoke(null, EventArgs.Empty);
             });
