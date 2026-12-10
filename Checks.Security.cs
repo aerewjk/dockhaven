@@ -31,6 +31,7 @@ internal static partial class Checks
         Need(cleaned.Count == 1 && cleaned[0]!["Arguments"] is null, "backup shortcuts were not cleaned");
 
         Need(PhoneShare.Defang("invoice.EXE") == "invoice.EXE.txt" && PhoneShare.Defang("photo.jpg") == "photo.jpg", "risky phone files not defanged");
+        Need(PhoneShare.SafeName("NUL.txt") == "_NUL.txt" && PhoneShare.SafeName("COM¹.bin") == "_COM¹.bin", "Windows device names were not neutralized");
 
         // Exporting a backup leaves the note and the private calendar link out.
         var folder = Path.Combine(Path.GetTempPath(), "dockhaven-sec-" + Guid.NewGuid().ToString("N"));
@@ -40,10 +41,18 @@ internal static partial class Checks
             File.WriteAllText(Path.Combine(folder, "feature-settings.json"), """{"Widgets":{"Note":"secret note","CalendarFeedUrl":"https://x/private.ics","WeatherCity":"Oslo"}}""");
             var zip = Path.Combine(folder, "b.zip");
             SettingsBackup.Export(folder, zip);
-            using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
-            using var reader = new StreamReader(archive.GetEntry("feature-settings.json")!.Open());
-            var text = reader.ReadToEnd();
-            Need(!text.Contains("secret note") && !text.Contains("private.ics") && text.Contains("Oslo"), "backup export kept private text");
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(zip))
+            using (var reader = new StreamReader(archive.GetEntry("feature-settings.json")!.Open()))
+            {
+                var text = reader.ReadToEnd();
+                Need(!text.Contains("secret note") && !text.Contains("private.ics") && text.Contains("Oslo"), "backup export kept private text");
+            }
+            var previousBackup = File.ReadAllBytes(zip);
+            File.WriteAllText(Path.Combine(folder, "feature-settings.json"), "{\"Note\":\"private\", \"CalendarFeedUrl\":\"https://x/private.ics\"");
+            var rejected = false;
+            try { SettingsBackup.Export(folder, zip); }
+            catch (InvalidDataException) { rejected = true; }
+            Need(rejected && File.ReadAllBytes(zip).AsSpan().SequenceEqual(previousBackup), "malformed settings were exported or replaced an existing backup");
         }
         finally { Directory.Delete(folder, true); }
         log.WriteLine("PASS Shared backups, shortcuts and phone files are guarded.");

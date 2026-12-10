@@ -293,6 +293,19 @@ internal static partial class Checks
             var up = await http.PutAsync(share.Url + "/up?name=" + Uri.EscapeDataString("..\\evil/x y.txt"), new System.Net.Http.ByteArrayContent(bytes));
             Expect(up.IsSuccessStatusCode, "upload refused");
             Expect(File.ReadAllBytes(Path.Combine(shareDir, "in", "x y.txt")).AsSpan().SequenceEqual(bytes) && Directory.GetFiles(shareDir, "*.txt", SearchOption.AllDirectories).Length == 1, "upload saved wrongly (or outside the folder)");
+            var existing = Path.Combine(share.Folder, "duplicate.bin.part");
+            await File.WriteAllTextAsync(existing, "keep this file");
+            var firstUpload = http.PutAsync(share.Url + "/up?name=duplicate.bin", new System.Net.Http.ByteArrayContent(bytes));
+            var secondUpload = http.PutAsync(share.Url + "/up?name=duplicate.bin", new System.Net.Http.ByteArrayContent([1, 2, 3]));
+            foreach (var response in await Task.WhenAll(firstUpload, secondUpload))
+            {
+                using (response) Expect(response.IsSuccessStatusCode, "concurrent uploads with the same filename must both succeed");
+            }
+            var duplicates = Directory.GetFiles(share.Folder, "duplicate*.bin").Select(File.ReadAllBytes).ToArray();
+            Expect(duplicates.Length == 2 && duplicates.Any(file => file.AsSpan().SequenceEqual(bytes)) && duplicates.Any(file => file.AsSpan().SequenceEqual(new byte[] { 1, 2, 3 })),
+                "the concurrent uploads did not keep both original payloads");
+            Expect(await File.ReadAllTextAsync(existing) == "keep this file" && !Directory.EnumerateFiles(share.Folder, ".dockhaven-*.part").Any(),
+                "uploads changed a pre-existing file or left staging files behind");
             share.Dispose();
             await Task.Delay(100);
             var closed = false;
@@ -300,6 +313,7 @@ internal static partial class Checks
             Expect(closed, "the link must stop when the window closes");
             Directory.Delete(shareDir, true);
             log.WriteLine("PASS Phone link: a file downloads intact, a wrong secret or an unlisted file gets nothing, an upload lands only inside the received folder, and closing stops the link.");
+            log.WriteLine("PASS Phone link: concurrent uploads preserve both payloads and leave existing files intact.");
         }
         finally
         {

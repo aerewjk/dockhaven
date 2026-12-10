@@ -147,7 +147,7 @@ internal sealed class Settings : Window
             var count = SettingsBackup.Export(App.DataDirectory, dialog.FileName);
             MessageBox.Show(this, T($"Saved {count} settings files.", $"تم حفظ {count} ملفات إعدادات."), Title);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             MessageBox.Show(this, T("Could not save the file.", "تعذّر حفظ الملف."), Title);
         }

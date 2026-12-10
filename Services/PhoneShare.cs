@@ -118,7 +118,7 @@ internal sealed class PhoneShare : IDisposable
                 var (path, query) = request[1].Split('?', 2) is { Length: 2 } parts ? (parts[0], parts[1]) : (request[1], "");
                 await Route(stream, request[0], path.Trim('/').Split('/'), query, headers, rest, timeout.Token);
             }
-            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException or UnauthorizedAccessException) { }
         }
     }
 
@@ -148,7 +148,7 @@ internal sealed class PhoneShare : IDisposable
             var info = new FileInfo(_files[index]);
             if (!info.Exists) { await Reply(stream, 404, "text/plain", "Not found", token); return; }
             var head = $"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {info.Length}\r\n"
-                + $"Content-Disposition: attachment; filename*=UTF-8''{Uri.EscapeDataString(info.Name)}\r\nConnection: close\r\n\r\n";
+                + $"Content-Disposition: attachment; filename*=UTF-8''{Uri.EscapeDataString(info.Name)}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head), token);
             await using var file = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             await file.CopyToAsync(stream, token);
@@ -156,16 +156,24 @@ internal sealed class PhoneShare : IDisposable
         }
         if (method is "PUT" or "POST" && path.Length == 2 && path[1] == "up")
         {
-            if (!headers.TryGetValue("Content-Length", out var text) || !long.TryParse(text, out var length) || length < 0 || length > MaxUpload || Interlocked.Add(ref _received, length) > MaxSession)
+            if (!headers.TryGetValue("Content-Length", out var text) || !long.TryParse(text, out var length) || length < 0 || length > MaxUpload)
             { await Reply(stream, 413, "text/plain", "Too large", token); return; }
             var name = Defang(SafeName(query.Split('&').Select(p => p.Split('=', 2)).FirstOrDefault(p => p[0] == "name") is { Length: 2 } pair ? Uri.UnescapeDataString(pair[1].Replace('+', ' ')) : "file"));
-            Directory.CreateDirectory(_folder);
-            var target = Unique(Path.Combine(_folder, name));
-            var partial = target + ".part";
+            if (Interlocked.Add(ref _received, length) > MaxSession)
+            {
+                Interlocked.Add(ref _received, -length);
+                await Reply(stream, 413, "text/plain", "Too large", token);
+                return;
+            }
+            var partial = Path.Combine(_folder, $".dockhaven-{Guid.NewGuid():N}.part");
+            string target;
+            var ownsPartial = false;
             try
             {
-                await using (var file = new FileStream(partial, FileMode.Create, FileAccess.Write))
+                Directory.CreateDirectory(_folder);
+                await using (var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
+                    ownsPartial = true;
                     var take = (int)Math.Min(rest.Length, length);
                     await file.WriteAsync(rest.AsMemory(0, take), token);
                     var left = length - take;
@@ -178,11 +186,15 @@ internal sealed class PhoneShare : IDisposable
                         left -= read;
                     }
                 }
-                File.Move(partial, target);
+                target = PublishUpload(partial, name);
             }
             catch
             {
-                try { File.Delete(partial); } catch (IOException) { }
+                Interlocked.Add(ref _received, -length);
+                if (ownsPartial)
+                {
+                    try { File.Delete(partial); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
                 throw;
             }
             Received?.Invoke(Path.GetFileName(target));
@@ -196,7 +208,7 @@ internal sealed class PhoneShare : IDisposable
     {
         var bytes = Encoding.UTF8.GetBytes(body);
         var status = code switch { 200 => "OK", 404 => "Not Found", 413 => "Payload Too Large", _ => "Error" };
-        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {code} {status}\r\nContent-Type: {type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"), token);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {code} {status}\r\nContent-Type: {type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"), token);
         await stream.WriteAsync(bytes, token);
     }
 
@@ -204,20 +216,29 @@ internal sealed class PhoneShare : IDisposable
     {
         name = Path.GetFileName(name.Replace('\\', '/'));
         foreach (var bad in Path.GetInvalidFileNameChars()) name = name.Replace(bad, '_');
-        name = name.Trim().TrimEnd('.');
-        return name.Length == 0 ? "file" : name.Length > 150 ? name[^150..] : name;
+        name = name.Length > 150 ? name[^150..] : name;
+        name = name.Trim().TrimEnd('.', ' ');
+        var prefix = name.Split('.', 2)[0].TrimEnd().ToUpperInvariant();
+        if (prefix is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+            (prefix.Length == 4 && (prefix.StartsWith("COM", StringComparison.Ordinal) || prefix.StartsWith("LPT", StringComparison.Ordinal)) &&
+                prefix[3] is >= '0' and <= '9' or '¹' or '²' or '³'))
+            return "_" + name;
+        return name.Length == 0 ? "file" : name;
     }
 
     /// <summary>A program or script from a phone gets ".txt" added so one click in Downloads cannot run it.</summary>
     internal static string Defang(string name) => Risky.Contains(Path.GetExtension(name)) ? name + ".txt" : name;
 
-    private static string Unique(string path)
+    private string PublishUpload(string partial, string name)
     {
-        if (!File.Exists(path)) return path;
-        var stem = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path));
-        var extension = Path.GetExtension(path);
-        for (var i = 2; ; i++)
-            if (!File.Exists($"{stem} ({i}){extension}")) return $"{stem} ({i}){extension}";
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var extension = Path.GetExtension(name);
+        for (var i = 1; ; i++)
+        {
+            var target = Path.Combine(_folder, i == 1 ? name : $"{stem} ({i}){extension}");
+            try { File.Move(partial, target); return target; }
+            catch (IOException) when (File.Exists(target) || Directory.Exists(target)) { }
+        }
     }
 
     private string Page()

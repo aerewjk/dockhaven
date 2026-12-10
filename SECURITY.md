@@ -17,4 +17,5 @@ Report it privately through GitHub: **Security → Report a vulnerability** on t
 - Network use: Open-Meteo, MET Norway and Aladhan (weather and prayer times), place-name lookup, and GitHub (update checks and downloads, verified with SHA-256).
 - It installs a low-level keyboard hook only for Alt+Tab (when the 3D switcher is on) and the volume keys; keystrokes are never stored or sent anywhere.
 - Settings are stored in `%LOCALAPPDATA%\Dockhaven`.
+- Phone Link uses HTTP on the local network while a share is open. Use it on a trusted network and close the share afterward. Anyone who can read its network traffic can read the link and the files in transit.
 - Builds are not code-signed yet. Verify a download against the checksum GitHub shows for the release asset, or build from source.

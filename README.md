@@ -100,7 +100,7 @@ dotnet publish -c Release -p:PublishProfile=WindowsLightweight # needs the .NET 
 Build the installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 
 ```powershell
-ISCC.exe /DAppVersion=1.0.3 "/DSourceDir=<publish folder>" "/DOutDir=<output folder>" installer\Dockhaven.iss
+ISCC.exe /DAppVersion=1.0.4 "/DSourceDir=<publish folder>" "/DOutDir=<output folder>" installer\Dockhaven.iss
 ```
 
 ### Tests

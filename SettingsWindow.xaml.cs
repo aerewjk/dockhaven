@@ -579,7 +579,7 @@ public partial class SettingsWindow : Window
             var count = SettingsBackup.Export(App.DataDirectory, dialog.FileName);
             ShowResult(UiText.Format("BackupSaved", count), error: false);
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.IO.InvalidDataException)
         {
             ShowResult(UiText.Get("BackupSaveFailed"), error: true);
         }
