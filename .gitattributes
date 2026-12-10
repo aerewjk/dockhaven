@@ -1,0 +1,4 @@
+
+# Count XAML (the UI markup) in GitHub's language bar
+*.xaml linguist-detectable=true
+*.xaml linguist-language=XAML

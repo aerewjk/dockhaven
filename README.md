@@ -87,6 +87,17 @@ On a fresh profile the installer offers to replace the Windows taskbar. You can 
 
 Installed copies check GitHub for a newer release after startup and from **Settings → About Dockhaven → Check for updates**. Dockhaven asks before downloading, verifies the installer's SHA-256, then closes and runs it. Update a locally built portable copy by replacing its files while Dockhaven is closed.
 
+## Built with
+
+| | |
+| --- | --- |
+| Language | **C#** (nullable reference types on) and **XAML** |
+| UI framework | **WPF** on **.NET 10** (`net10.0-windows`), Windows 11 x64 |
+| Windows integration | Win32 / DWM interop (P/Invoke), Windows media sessions, WMI |
+| Libraries | [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) (live wallpaper), [System.Management](https://www.nuget.org/packages/System.Management), [QRCoder](https://www.nuget.org/packages/QRCoder) |
+| Packaging | [Inno Setup 6](https://jrsoftware.org/isinfo.php) installer, self-contained single-file publish |
+| Tooling | GitHub Actions (build, CodeQL, release), Python helper scripts in `tools/` for translations |
+
 ## Build from source
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows.
