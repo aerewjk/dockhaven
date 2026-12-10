@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="Assets/Icons/app.png" alt="Dockhaven" width="96" />
+<img src="docs/images/logo.png" alt="Dockhaven logo" width="160" />
 
 # Dockhaven
 
 **A frosted-glass dock, widget bar and Start launcher for Windows 11.**
+
+Free · open source · no account · no telemetry
 
 [![Build](https://github.com/tigrisloop/dockhaven/actions/workflows/build.yml/badge.svg)](https://github.com/tigrisloop/dockhaven/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/tigrisloop/dockhaven?sort=semver)](https://github.com/tigrisloop/dockhaven/releases/latest)
@@ -134,6 +136,16 @@ The [release workflow](.github/workflows/release.yml) compiles the installer fro
 ## The Shia azan
 
 Dockhaven ships a CC0 (public domain) azan recording. If you have a Shia azan recording you have the right to use, copy it to `%LOCALAPPDATA%\Dockhaven\azan-shia.mp3` and Dockhaven plays it for the Shia methods.
+
+## Logo
+
+The Dockhaven mark is a continuous-corner (squircle) app icon: a glass dock with the middle icon magnified, the same motion the app is known for. Its gradient (blue `#6FB8FF`, violet `#7C5CF2`, pink `#F0629E`) is the app's accent palette. It is original artwork released under the project's MIT licence.
+
+<p align="center">
+  <img src="docs/images/logo.png" alt="Dockhaven logo, 1024 px" width="140" />
+</p>
+
+Source files: [`docs/images/logo.svg`](docs/images/logo.svg) (vector), [`docs/images/logo.png`](docs/images/logo.png) (1024 px) and [`Assets/Dockhaven.ico`](Assets/Dockhaven.ico) (16 to 256 px, used by the app and installer).
 
 ## Contributing
 
