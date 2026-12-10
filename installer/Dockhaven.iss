@@ -1,6 +1,6 @@
-; Dockhaven installer. Build: ISCC.exe /DAppVersion=1.0.1 /DSourceDir="<self-contained publish folder>" /DOutDir="<output folder>" Dockhaven.iss
+; Dockhaven installer. Build: ISCC.exe /DAppVersion=1.0.2 /DSourceDir="<self-contained publish folder>" /DOutDir="<output folder>" Dockhaven.iss
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "1.0.2"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\publish"
