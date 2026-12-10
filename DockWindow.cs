@@ -141,7 +141,7 @@ internal sealed partial class DockWindow : Window
         if (_source is null) return;
         var hwnd = _source.Handle;
         Displays.MoveToDisplay(hwnd, Display);
-        var scale = Math.Max(96u, Displays.GetDpiForWindow(hwnd)) / 96d;
+        var scale = Math.Max(96u, Displays.MonitorDpi(Display, hwnd)) / 96d;
         var length = _collapsed ? 66 : Math.Max(126, _entries.Length * IconSize + _baseButtons * IconSize + (_showNetwork ? 56 : 0) + 12);
         var depth = _collapsed ? 8 : IconSize + 12;
         var rect = Displays.Place(Display.Work, DockEdge, scale, length, depth);

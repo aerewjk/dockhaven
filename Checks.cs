@@ -76,13 +76,14 @@ internal static partial class Checks
                 AssertContained(dock.Display.Work, actual);
                 if (Displays.MonitorFromWindow(hwnd, 2) != dock.Display.Handle)
                     throw new InvalidOperationException("The dock was on the wrong monitor.");
-                if (Math.Abs(VisualTreeHelper.GetDpi(dock).PixelsPerInchX - Displays.GetDpiForWindow(hwnd)) > 0.01)
-                    throw new InvalidOperationException($"WPF and HWND DPI disagree on {dock.Display.Id}.");
+                var dpi = Displays.MonitorDpi(dock.Display, hwnd);
+                if (Displays.GetDpiForWindow(hwnd) != dpi || Math.Abs(VisualTreeHelper.GetDpi(dock).PixelsPerInchX - dpi) > 0.01)
+                    throw new InvalidOperationException($"Monitor, WPF, and dock HWND DPI disagree on {dock.Display.Id}.");
                 dock.OpenStart();
                 var start = app.Windows.OfType<StartMenuWindow>().Single();
                 var menu = Displays.Handle(start);
                 AssertContained(dock.Display.Work, Displays.Bounds(menu));
-                if (Displays.MonitorFromWindow(menu, 2) != dock.Display.Handle || Displays.GetDpiForWindow(menu) != Displays.GetDpiForWindow(hwnd))
+                if (Displays.MonitorFromWindow(menu, 2) != dock.Display.Handle || Displays.GetDpiForWindow(menu) != dpi)
                     throw new InvalidOperationException($"Start menu was on the wrong monitor or DPI for {dock.Display.Id}.");
                 start.Close();
                 log.WriteLine($"PASS {edge}: {dock.Display.Id}, {Displays.GetDpiForWindow(hwnd)} DPI, work {dock.Display.Work}, dock {actual}");

@@ -33,7 +33,6 @@ public partial class StartMenuWindow : Window
     private readonly Entry[] _settings;
     private readonly Entry _powerShortcut;
     private readonly DockSettings _options;
-    private readonly Int32Rect _placement;
     private readonly Edge _edge;
     private readonly Action<string, string>? _pin;
     private readonly Func<string, bool>? _isPinned;
@@ -60,6 +59,8 @@ public partial class StartMenuWindow : Window
         var menu = new StartMenuWindow(anchor, edge, options, favorites, pin, isPinned);
         _open = menu;
         menu.Show();
+        // WPF can apply its initial size again when showing the HWND on a different-DPI monitor.
+        menu.PlaceAtAnchor();
         menu.Activate();
         menu.Search.Focus();
         menu.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render,
@@ -108,15 +109,8 @@ public partial class StartMenuWindow : Window
         ShowUser();
         GpuTransparency.Prepare(this);
         FlowDirection = UiText.Current.FlowDirection;
-        var a = anchor.PointToScreen(new Point(0, 0));
-        var b = anchor.PointToScreen(new Point(anchor.ActualWidth, anchor.ActualHeight));
-        var anchorBounds = new Rect(a, b);
-        var center = new Point(a.X / 2 + b.X / 2, a.Y / 2 + b.Y / 2);
-        var display = Displays.FromPoint(center);
-        var scale = VisualTreeHelper.GetDpi(anchor).DpiScaleX;
-        _placement = Place(display.Work, anchorBounds, edge, scale);
-        Width = _placement.Width / scale;
-        Height = _placement.Height / scale;
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+            () => { if (!_closed && IsVisible) PlaceAtAnchor(); });
 
         Search.TextChanged += (_, _) => Refresh();
         Results.PreviewMouseLeftButtonUp += (_, e) =>
@@ -138,6 +132,21 @@ public partial class StartMenuWindow : Window
             });
         };
         SetCatalog(AppList.Cached ?? []);
+    }
+
+    private void PlaceAtAnchor()
+    {
+        if (PresentationSource.FromVisual(_anchor) is null) return;
+        var hwnd = Displays.Handle(this);
+        var a = _anchor.PointToScreen(new Point(0, 0));
+        var b = _anchor.PointToScreen(new Point(_anchor.ActualWidth, _anchor.ActualHeight));
+        var display = Displays.FromPoint(new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2));
+        Displays.MoveToDisplay(hwnd, display);
+        var scale = Math.Max(96u, Displays.MonitorDpi(display, hwnd)) / 96d;
+        var placement = Place(display.Work, new Rect(a, b), _edge, scale);
+        Width = placement.Width / scale;
+        Height = placement.Height / scale;
+        if (Displays.Bounds(hwnd) != placement) Displays.Move(hwnd, placement);
     }
 
     internal static Int32Rect Place(Int32Rect work, Rect anchor, Edge edge, double scale)
@@ -166,7 +175,7 @@ public partial class StartMenuWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        Displays.Move(Displays.Handle(this), _placement);
+        PlaceAtAnchor();
         GpuTransparency.Apply(this);
         if (_options.DockGlass && ThemeManager.CurrentStyle == ThemeStyles.Glass && !SystemParameters.HighContrast)
         {

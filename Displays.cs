@@ -81,6 +81,11 @@ internal static class Displays
         return found;
     }
 
+    internal static uint MonitorDpi(Display display, nint window) =>
+        GetDpiForMonitor(display.Handle, 0, out var dpi, out _) == 0 ? dpi : GetDpiForWindow(window);
+
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+
     internal static nint Handle(Window window) => new WindowInteropHelper(window).Handle;
     [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint handle);
     [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint handle, uint flags);
