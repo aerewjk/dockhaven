@@ -1,4 +1,4 @@
-
-# Count XAML (the UI markup) in GitHub's language bar
+# Count XAML (the UI markup) in the GitHub language bar
 *.xaml linguist-detectable=true
-*.xaml linguist-language=XAML
+*.xaml linguist-vendored=false
+*.xaml linguist-generated=false
