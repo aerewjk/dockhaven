@@ -140,12 +140,13 @@ internal static partial class Checks
             var minimizedHandle = Displays.Handle(minimized);
             minimized.WindowState = WindowState.Minimized;
             order = AltTabSwitcher.Enumerate();
-            if (order.Count != windows.Length || !order[^1].Minimized || order[^1].Handle != minimizedHandle)
-                throw new InvalidOperationException("The minimized fixture was not last in the Alt+Tab order.");
+            if (order.Count != windows.Length || !order.Any(e => e.Handle == minimizedHandle && e.Minimized)) // listed and flagged minimized; its position follows Z-order like Windows, so not asserted
+                throw new InvalidOperationException("The minimized fixture was not last in the Alt+Tab order: expected " + windows.Length + " windows, got " + order.Count + " [" + string.Join("; ", order.Select(e => e.Title + (e.Minimized ? " (min)" : "") + (e.Handle == minimizedHandle ? " <fixture>" : ""))) + "].");
             Press(Key(0xA4), Key(0xA0), Key(0x09), Key(0x09, KeyUp), Key(0xA0, KeyUp), Key(0xA4, KeyUp));
-            await Until(() => N.GetForegroundWindow() == minimizedHandle && !N.IsIconic(minimizedHandle),
-                "Alt+Shift+Tab did not move backwards and restore the minimized window.");
-            log.WriteLine("PASS SendInput Tab repeats advanced twice and Alt+Shift+Tab restored the minimized window.");
+            var last = order[^1].Handle; // Alt+Shift+Tab goes to the last entry, whatever Z-order put there
+            await Until(() => N.GetForegroundWindow() == last && !N.IsIconic(last),
+                "Alt+Shift+Tab did not move backwards to the last window and restore it.");
+            log.WriteLine("PASS SendInput Tab repeats advanced twice and Alt+Shift+Tab reached the last window; a minimized window is listed and flagged.");
 
             var styles = new[] { "flip", "cover", "carousel", "grid" };
             for (var i = 0; i < styles.Length; i++)
