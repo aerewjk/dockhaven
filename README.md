@@ -13,6 +13,9 @@ Free · open source · no account · no telemetry
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4)
+[![Stars](https://img.shields.io/github/stars/tigrisloop/dockhaven?style=flat)](https://github.com/tigrisloop/dockhaven/stargazers)
+[![Issues](https://img.shields.io/github/issues/tigrisloop/dockhaven)](https://github.com/tigrisloop/dockhaven/issues)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 [Download](https://github.com/tigrisloop/dockhaven/releases/latest) · [Features](#features) · [Install](#install) · [Build](#build-from-source) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
@@ -160,7 +163,15 @@ Source files: [`docs/images/logo.svg`](docs/images/logo.svg) (vector), [`docs/im
 
 ## Contributing
 
-Bug reports, ideas, translations and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Dockhaven is built in the open and **everyone is welcome to help**, with or without code.
+
+- **Try it and report what you find.** Different monitors, scaling and languages are the most useful tests.
+- **Fix a translation.** Ten languages are machine translated and need a native speaker. Editing one JSON file on GitHub is enough.
+- **Pick a starter task.** See [good first issue](https://github.com/tigrisloop/dockhaven/labels/good%20first%20issue) and [help wanted](https://github.com/tigrisloop/dockhaven/labels/help%20wanted).
+- **Ask or share ideas** in [Discussions](https://github.com/tigrisloop/dockhaven/discussions).
+- **Star the repo** and tell a friend: it helps other people find Dockhaven.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up in a few minutes, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of the code. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
