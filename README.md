@@ -23,6 +23,8 @@ Free · open source · no account · no telemetry
 
 </div>
 
+**[Watch the 27-second launch film](docs/media/dockhaven-launch.mp4)**
+
 ## Why Dockhaven
 
 Dockhaven replaces the Windows taskbar with a polished, macOS-style dock and puts the everyday widgets you need (music, weather, clock, battery, clipboard, notes, prayer times) inside it. It is a single self-contained app: no .NET install, no account, no telemetry.
