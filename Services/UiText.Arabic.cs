@@ -54,6 +54,7 @@ public sealed partial class UiText
         ["Light"] = "فاتح",
         ["Dark"] = "داكن",
         ["LookStyle"] = "النمط",
+        ["ShuffleTheme"] = "اختيار نمط عشوائي",
         ["LookStyleHint"] = "اختر نمط الشريط والنوافذ.",
         ["SurfaceOpacity"] = "عتامة الواجهة",
         ["SurfaceOpacityHelp"] = "اضبط شفافية خلفية الشريط والنوافذ.",

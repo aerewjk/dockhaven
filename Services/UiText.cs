@@ -629,6 +629,7 @@ public sealed partial class UiText : INotifyPropertyChanged
             ["DockHudSetting"] = ("Ses ve parlaklık dock'tan çıksın", "Volume and brightness rise from the dock"),
             ["DockHudSettingHelp"] = ("Kapalıyken ekranın üstünde küçük bir hap görünür.", "When off, a small pill shows at the top of the screen."),
             ["LookStyle"] = ("Tema", "Look"),
+            ["ShuffleTheme"] = ("Rastgele tema", "Shuffle theme"),
             ["LookStyleHint"] = ("Cam, yukarıdaki koyu/açık seçimini izler; diğer temalar dock'a, araçlara ve panellere kendi renklerini getirir.", "Glass follows the dark/light choice; the other looks bring their own colours to the dock, widgets and panels."),
             ["WxHigh"] = ("En yüksek", "H"),
             ["WxLow"] = ("En düşük", "L"),

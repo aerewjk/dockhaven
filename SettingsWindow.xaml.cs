@@ -476,6 +476,13 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void ShuffleTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var alternatives = StylePicker.Children.OfType<System.Windows.Controls.RadioButton>()
+            .Where(choice => choice.IsChecked != true).ToArray();
+        alternatives[Random.Shared.Next(alternatives.Length)].IsChecked = true;
+    }
+
     private static System.Windows.Controls.Border MiniDock(ThemeStyle look)
     {
         static System.Windows.Media.Color C(string hex) => (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);

@@ -225,7 +225,11 @@
                                 </UniformGrid>
                             </StackPanel></Border>
                             <Border Style="{StaticResource SettingsChoiceRow}"><StackPanel>
-                                <TextBlock Text="{local:Loc LookStyle}" Style="{StaticResource SettingsChoiceLabel}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Content="{local:Loc ShuffleTheme}" Style="{StaticResource SettingsButton}"
+                                            Click="ShuffleTheme_Click" />
+                                    <TextBlock Text="{local:Loc LookStyle}" Style="{StaticResource SettingsChoiceLabel}" VerticalAlignment="Center" />
+                                </DockPanel>
                                 <WrapPanel x:Name="StylePicker" Margin="-3,0" />
                                 <TextBlock Text="{local:Loc LookStyleHint}" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
                             </StackPanel></Border>

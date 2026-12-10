@@ -10,7 +10,7 @@
     <Product>Dockhaven</Product>
     <Company>Abbas Abdulkareem</Company>
     <Copyright>Copyright (c) 2026 Created by Abbas Abdulkareem - IT Engineer and Vibe Coder</Copyright>
-    <Version>1.0.4</Version>
+    <Version>1.0.5</Version>
     <Authors>Abbas Abdulkareem</Authors>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <!-- Always-on low-memory mode: workstation, non-concurrent GC with memory conservation. Nothing is drawn or animated differently. -->

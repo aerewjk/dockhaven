@@ -60,7 +60,19 @@ public static class ThemeStyles
         new("paper", "Kâğıt", "Paper", "ورقي", AppTheme.Light, "#FFF6F3EC", "#FFEDE8DE", "#FFFFFFFF", "#22000000", "#FF23201B", "#FF777063", "#FF2F6FEB", "#FFFBF9F4", "#26000000",
             ["#FFEDE8DE", "#FF2F6FEB", "#FF23201B"]),
         new("sakura", "Sakura", "Sakura", "ساكورا", AppTheme.Light, "#FFFBEAF0", "#FFF3D9E3", "#FFFFFFFF", "#26E85D8E", "#FF3A2430", "#FF8C6A78", "#FFE85D8E", "#FFFFF6F9", "#33E85D8E",
-            ["#FFF3D9E3", "#FFE85D8E", "#FF9BC88B"])
+            ["#FFF3D9E3", "#FFE85D8E", "#FF9BC88B"]),
+        new("aurora", "Kutup Işıkları", "Aurora Drift", "وهج الشفق", AppTheme.Dark, "#FF15303B", "#FF111A30", "#FF1F4250", "#407BF5CD", "#FFE9FFF7", "#FFA3CECA", "#FF7BF5CD", "#FF152639", "#557BF5CD",
+            ["#FF7BF5CD", "#FF99A8FF", "#FFE2A8FF"]),
+        new("cinder", "Kor Ateşi", "Cinder Glow", "وهج الجمر", AppTheme.Dark, "#FF3F211B", "#FF211310", "#FF57322A", "#40FFAB73", "#FFFFF1E8", "#FFDBB3A2", "#FFFFAB73", "#FF301B17", "#55FFAB73",
+            ["#FFFFAB73", "#FFF46C62", "#FFF5D88A"]),
+        new("violetink", "Mor Mürekkep", "Violet Ink", "حبر بنفسجي", AppTheme.Dark, "#FF352349", "#FF1D152B", "#FF45345C", "#40DAB4FF", "#FFF8F0FF", "#FFCEBDE3", "#FFDAB4FF", "#FF281C38", "#55DAB4FF",
+            ["#FFDAB4FF", "#FFF2A9CD", "#FFA1AEFF"]),
+        new("dunelight", "Kum Işığı", "Dune Light", "ضوء الكثبان", AppTheme.Light, "#FFF7EAD0", "#FFEBD8B6", "#FFFFF7E9", "#40875A27", "#FF302218", "#FF6B5139", "#FF87521E", "#FFFFF8EB", "#40875A27",
+            ["#FFEBD8B6", "#FF87521E", "#FF56715F"]),
+        new("tidalporcelain", "Gelgit Porseleni", "Tidal Porcelain", "خزف المدّ", AppTheme.Light, "#FFE5F5F4", "#FFCFE6EA", "#FFF6FDFD", "#4032717D", "#FF142F38", "#FF3E5D65", "#FF086674", "#FFF0FBFC", "#4032717D",
+            ["#FFCFE6EA", "#FF086674", "#FF5D568C"]),
+        new("orchidfog", "Orkide Sisi", "Orchid Fog", "ضباب الأوركيد", AppTheme.Light, "#FFF2ECFA", "#FFE3D8F1", "#FFFFFBFF", "#406E4D90", "#FF32233D", "#FF62536D", "#FF6D4692", "#FFF9F4FF", "#406E4D90",
+            ["#FFE3D8F1", "#FF6D4692", "#FF9A4F66"])
     ];
 
     public static ThemeStyle Find(string? id) => All.FirstOrDefault(s => s.Id == id) ?? All[0];
